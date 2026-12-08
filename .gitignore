@@ -1,0 +1,14 @@
+# сборка
+build/
+testout/
+
+# артефакты
+*.apk
+*.apk.idsig
+*.keystore
+*.jks
+
+# локальное (только в корне)
+/patch.py
+/ic_tidal.png
+/ic_all.png
