@@ -183,7 +183,7 @@ public class MainActivity extends Activity {
         btnPerms.setText(t("2. Разрешить уведомления", "2. Allow notifications"));
         btnRebind.setText(t("Перепривязать службу", "Rebind service"));
         cb.setText(t("Публиковать текст как медиасессию", "Publish lyrics as media session"));
-        btnTg.setText("@shadow1_bonnie — Telegram");
+        btnTg.setText("Telegram — @shadow1_bonnie");
         btnGh.setText("GitHub — ShadowBonn21");
 
         help.setText(t(
