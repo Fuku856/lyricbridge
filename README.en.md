@@ -4,7 +4,7 @@
 
 Shows **synced song lyrics on the lockscreen of devices running ColorOS 16/17** for any Android music player — Tidal, Spotify, Yandex Music, VK, Deezer, local players and everything else. No root required.
 
-Developed and tested on **OPPO Find X7 Ultra (PHY110)**, ColorOS 17 (Android 17), kernel 6.1.157.
+Developed and tested on a device running **ColorOS 17 (Android 17)**, kernel 6.1.157.
 
 Author: **[@shadow1_bonnie](https://t.me/shadow1_bonnie)**
 
@@ -93,7 +93,7 @@ test/                   lyrics matching unit test
 
 ## Limitations
 
-- Works **only on ColorOS/OPPO** (it relies on its package whitelist and metadata keys).
+- Works **only on ColorOS** (it relies on its package whitelist and metadata keys).
 - The package masquerade is a forced workaround: without root the lyric layer is not enabled for third-party packages.
 - For tracks with an instrumental intro the panel appears at the first real lyric line; the shell does not render placeholders.
 - Lyrics are matched by title and artist; rare editions and remixes may not be found.
