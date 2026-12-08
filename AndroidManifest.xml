@@ -11,7 +11,7 @@
         android:label="LyricBridge"
         android:icon="@drawable/ic_all"
         android:allowBackup="false"
-        android:theme="@android:style/Theme.DeviceDefault.DayNight">
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
 
         <activity
             android:name="com.lyricbridge.app.MainActivity"
@@ -32,6 +32,13 @@
         </service>
     </application>
 </manifest>
+
+
+
+
+
+
+
 
 
 
