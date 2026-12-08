@@ -1,6 +1,8 @@
 # LyricBridge
 
-Показывает синхронизированный текст песни **на экране блокировки** для любого Android-плеера — Tidal, Spotify, Yandex Music, VK, Deezer, локальных и любых других. Не требует root.
+**English version:** [README.en.md](README.en.md)
+
+Показывает синхронизированный текст песни **на экране блокировки устройств с ColorOS 16/17** для любого Android-плеера — Tidal, Spotify, Yandex Music, VK, Deezer, локальных и любых других. Не требует root.
 
 Разработано и протестировано на **OPPO Find X7 Ultra (PHY110)**, ColorOS 17 (Android 17), ядро 6.1.157.
 
