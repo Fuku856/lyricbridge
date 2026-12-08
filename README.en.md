@@ -4,7 +4,7 @@
 
 Shows **synced song lyrics on the lockscreen of devices running ColorOS 16/17** for any Android music player — Tidal, Spotify, Yandex Music, VK, Deezer, local players and everything else. No root required.
 
-Developed and tested on a device running **ColorOS 17 (Android 17)**, kernel 6.1.157.
+Developed and tested on **OPPO Find X7 Ultra (PHY110)**, ColorOS 17 (Android 17), kernel 6.1.157.
 
 Author: **[@shadow1_bonnie](https://t.me/shadow1_bonnie)**
 

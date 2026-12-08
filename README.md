@@ -4,7 +4,7 @@
 
 Показывает синхронизированный текст песни **на экране блокировки устройств с ColorOS 16/17** для любого Android-плеера — Tidal, Spotify, Yandex Music, VK, Deezer, локальных и любых других. Не требует root.
 
-Разработано и протестировано на устройстве с **ColorOS 17 (Android 17)**, ядро 6.1.157.
+Разработано и протестировано на **OPPO Find X7 Ultra (PHY110)**, ColorOS 17 (Android 17), ядро 6.1.157.
 
 Автор: **[@shadow1_bonnie](https://t.me/shadow1_bonnie)**
 
