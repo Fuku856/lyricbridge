@@ -204,11 +204,15 @@ public final class LyricsApi {
             double dur = jsonNumber(o, "duration");
 
             boolean sameTitle = titleMatches(trackName, wantTitle);
+            boolean sameArtist = wantArtist != null && !wantArtist.isEmpty()
+                    && titleMatches(artistName, wantArtist);
+            boolean sameLen = wantSec > 0 && dur > 0 && Math.abs(Math.round(dur) - wantSec) <= 5;
 
-            // Требуем совпадения НАЗВАНИЯ. Раньше принимали ещё и «тот же
-            // исполнитель + похожая длительность», и на редких треках это
-            // подставляло слова другой песни. Лучше пусто, чем чужой текст.
-            if (!sameTitle) {
+            // Строгое совпадение по трём параметрам: название + исполнитель +
+            // длительность. Если плеер не сообщил длительность, проверяем
+            // только название и исполнителя - иначе текст не нашёлся бы никогда.
+            boolean durationOk = wantSec <= 0 || sameLen;
+            if (!sameTitle || !sameArtist || !durationOk) {
                 continue;
             }
             if (wantSec > 0 && dur > 0) {

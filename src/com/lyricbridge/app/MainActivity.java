@@ -163,7 +163,7 @@ public class MainActivity extends Activity {
         credit.setTextSize(13);
         credit.setGravity(Gravity.CENTER);
         credit.setPadding(0, dp(20), 0, 0);
-        credit.setText("LyricBridge v0.4 Beta - made by @shadow1_bonnie");
+        credit.setText("LyricBridge v0.5 Beta - made by @shadow1_bonnie");
         root.addView(credit);
 
         setContentView(root);

@@ -53,6 +53,8 @@ public class MediaListener extends NotificationListenerService
     private int lastPushState = -1;
     private long lastPushPos = -1;
     private volatile boolean forcePush;
+    private long lastPushWallMs;
+    private int jumpGen;
     private int idleTicks;
     /** Счётчик смены обложки: без него sig не менялся при новой картинке того же трека. */
     private int artSeq;
@@ -247,6 +249,9 @@ public class MediaListener extends NotificationListenerService
         // иначе прогресс и строка текста остаются от предыдущего трека.
         lastPushState = -1;
         lastPushPos = -1;
+        // Обнуляем время последней публикации: иначе детектор скачка позиции
+        // примет смену трека за перезапуск и погасит панель текста.
+        lastPushWallMs = 0;
         durMs = durLocal;
         lines = null;
         lrcRaw = null;
@@ -268,15 +273,17 @@ public class MediaListener extends NotificationListenerService
         }
         status = "Ищу текст: " + (t.isEmpty() ? "?" : t);
 
-        final String fa = a;
-        final String ft = t;
-        final long fsec = durMs > 0 ? durMs / 1000L : 0L;
-        final String fkey = key;
+        fetchLyrics(a, t, durMs > 0 ? durMs / 1000L : 0L);
+    }
 
+    private int fetchGen;
+
+    /** Загружает текст трека: кэш -> сеть -> публикация. */
+    private void fetchLyrics(final String fa, final String ft, final long fsec) {
+        final int myGen = ++fetchGen;
         new Thread(new Runnable() {
             @Override
             public void run() {
-                // Сначала диск - повторное воспроизведение открывается мгновенно.
                 String raw = readCache(fa, ft, fsec);
                 if (raw == null) {
                     raw = LyricsApi.fetch(fa, ft, fsec);
@@ -285,26 +292,37 @@ public class MediaListener extends NotificationListenerService
                     }
                 }
                 List<Lrc.Line> parsed = Lrc.parse(raw);
-                // QQ Music ставит строку с названием на 00:00 - иначе полноэкранный
-                // текст не появляется до первого реального куплета.
                 if (parsed.size() > 0 && parsed.get(0).timeMs > 0) {
-                    // Нейтральный маркер вместо названия песни: SystemUI, похоже,
-                    // прячет строку, если её текст совпадает с названием трека.
-                    raw = "[00:00.00]\u266a\n" + raw;
+                    raw = "[00:00.00]" + ft + "\n" + raw;
                     parsed = Lrc.parse(raw);
                 }
                 synchronized (MediaListener.this) {
-                    if (!fkey.equals(trackKey)) {
-                        return; // трек успел смениться, результат уже не нужен
+                    if (myGen != fetchGen) {
+                        return;
                     }
                     lines = parsed.isEmpty() ? null : parsed;
                     lrcRaw = parsed.isEmpty() ? null : raw;
-                    status = parsed.isEmpty() ? "Текст не найден" : "";
+                    status = parsed.isEmpty() ? "\u0422\u0435\u043a\u0441\u0442 \u043d\u0435 \u043d\u0430\u0439\u0434\u0435\u043d" : "";
                 }
-                // Просим систему перечитать текст: иначе панель иногда остаётся
-                // пустой до первой смены строки, а на вступлении её вообще нет.
             }
         }, "lyrics-fetch").start();
+    }
+
+    /**
+     * Перезапуск трека кнопкой "предыдущий": ведём себя ровно как при смене
+     * песни - сбрасываем текст, заново берём его из кэша и переопубликовываем
+     * метаданные с новым поколением.
+     */
+    private void restartAsNewSong() {
+        synchronized (this) {
+            lines = null;
+            lrcRaw = null;
+            lastIndex = Integer.MIN_VALUE;
+            lastMetaSig = "";
+            jumpGen++;
+            forcePush = true;
+        }
+        fetchLyrics(artist, title, durMs > 0 ? durMs / 1000L : 0L);
     }
 
     /** Диагностика: печатает все ключи метаданных в logcat - так видно протокол плеера. */
@@ -370,6 +388,20 @@ public class MediaListener extends NotificationListenerService
                 forcePush = true;
             } else {
                 seekPos = -1;
+            }
+        }
+
+        // Скачок позиции при неизменном треке: кнопка предыдущий начинает
+        // песню заново, а также внешняя перемотка. Без этого текст и прогресс
+        // оставались на старом месте.
+        if (lastPushState == PlaybackState.STATE_PLAYING && lastPushWallMs > 0) {
+            long elapsed = SystemClock.elapsedRealtime() - lastPushWallMs;
+            long expected = lastPushPos + elapsed;
+            if (Math.abs(posMs - expected) > 3000) {
+                // Перезапуск трека кнопкой предыдущий: ключ трека тот же,
+                // поэтому SystemUI не пересоздаёт вьюху текста. Меняем MEDIA_ID
+                // и заставляем переопубликовать метаданные.
+                restartAsNewSong();
             }
         }
 
@@ -486,48 +518,46 @@ public class MediaListener extends NotificationListenerService
      */
     private void publishProxy(String line, long posMs) {
         String raw = lrcRaw;
-        if (raw == null || raw.trim().isEmpty()) {
-            return;
+        boolean hasLyrics = raw != null && !raw.trim().isEmpty();
+        if (!hasLyrics) {
+            raw = "";
         }
+        // После перезапуска трека метаданные переопубликуются с невидимым
+        // маркером (см. dispTitle) - SystemUI видит "новую песню" и заново
+        // инициализирует слой текста.
         ensureProxy();
         String head = line != null && !line.isEmpty() ? line : title;
 
-        // Publish metadata ONLY when something really changed. Before, this ran
-        // every 400 ms, so SystemUI restarted the lyric animation each time and
-        // the text flickered.
-        // Обновление при смене строки: без него SystemUI вообще не грузит текст,
-        // но и не чаще - иначе заново запускается анимация (мигание).
-        String sig = trackKey + "\u0000" + head + "\u0000"
+        String sig = trackKey + "\u0000" + (hasLyrics ? head : "-") + "\u0000"
                 + artLoadedFor + "\u0000" + (artBitmap != null) + "\u0000" + artSeq;
+
         if (!sig.equals(lastMetaSig)) {
             lastMetaSig = sig;
 
+            // Маркер только в TITLE: SystemUI сравнивает отображаемое название
+            // и перезагружает текст как для новой песни. songName в lyricInfo
+            // оставляем чистым, иначе парсер не находит строки.
+            String dispTitle = title + zwsp(Math.min(jumpGen, 8));
             MediaMetadata.Builder mb = new MediaMetadata.Builder();
-            mb.putText(MediaMetadata.METADATA_KEY_TITLE, title);
+            mb.putText(MediaMetadata.METADATA_KEY_TITLE, dispTitle);
             mb.putText(MediaMetadata.METADATA_KEY_ARTIST, artist);
             mb.putText(MediaMetadata.METADATA_KEY_ALBUM, title);
             mb.putText("ucar.media.metadata.UCAR_TITLE", title);
             mb.putText("ucar.media.metadata.UCAR_ARTIST", artist);
-            mb.putText("ucar.media.metadata.LYRICS_WHOLE", raw);
-            // Уникальный id на трек: SystemUI кэширует обложку по этому ключу,
-            // и без смены MEDIA_ID картинка остаётся от предыдущего трека.
             mb.putString(MediaMetadata.METADATA_KEY_MEDIA_ID,
-                    Integer.toHexString(trackKey.hashCode()));
+                    Integer.toHexString(trackKey.hashCode() ^ (jumpGen * 7919)));
 
             int songId = Math.abs((title + artist).hashCode());
-            String info = "{\"songName\":\"" + esc(title) + "\","
-                    + "\"noLyric\":false,"
-                    + "\"lyricType\":0,"
-                    + "\"transLyric\":\"\","
-                    + "\"txtLyric\":\"\","
-                    + "\"artist\":\"" + esc(artist) + "\","
-                    + "\"lyric\":\"" + esc(raw) + "\","
-                    + "\"id\":0,"
-                    + "\"songId\":" + songId + "}";
-            mb.putString("lyricInfo", info);
+            if (hasLyrics) {
+                mb.putText("ucar.media.metadata.LYRICS_WHOLE", raw);
+                mb.putString("lyricInfo", infoJson(title, artist, raw, false, songId));
+            } else {
+                // Текста нет: явно сообщаем об этом. Раньше мы вообще не
+                // публиковали метаданные, и система продолжала показывать
+                // строки предыдущего трека, а состояние "залипало".
+                mb.putString("lyricInfo", infoJson(dispTitle, artist, "", true, songId));
+            }
 
-            // Битмап публикуем ВСЕГДА, даже если URL нет: Tidal отдаёт картинку
-            // только битмапом, и старая проверка на непустой artUri её отбрасывала.
             android.graphics.Bitmap artBmp = artBitmap;
             if (artBmp != null) {
                 mb.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, artBmp);
@@ -543,20 +573,17 @@ public class MediaListener extends NotificationListenerService
                 mb.putLong(MediaMetadata.METADATA_KEY_DURATION, durMs);
             }
             proxy.setMetadata(mb.build());
-            Log.i(TAG, "PUB pos=" + posMs + " head=" + head + " lrcHead="
-                    + (raw.length() > 40 ? raw.substring(0, 40) : raw).replace('\n', '|'));
+            Log.i(TAG, "PUB pos=" + posMs + " lyrics=" + hasLyrics + " head=" + head);
         }
 
         PlaybackState st = controller == null ? null : controller.getPlaybackState();
         int state = st != null && st.getState() == PlaybackState.STATE_PLAYING
                 ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
 
-        // Позицию публикуем регулярно (раз в ~0.5 с). Именно по ней SystemUI
-        // двигает строку текста, обрабатывает seek и возобновление после паузы.
-        // Перезагрузку текста вызывают только метаданные, поэтому мигания нет.
         if (state != lastPushState || forcePush) {
             lastPushState = state;
             lastPushPos = posMs;
+            lastPushWallMs = SystemClock.elapsedRealtime();
             forcePush = false;
             proxy.setPlaybackState(new PlaybackState.Builder()
                     .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
@@ -572,6 +599,29 @@ public class MediaListener extends NotificationListenerService
         } else {
             stopSilentAudio();
         }
+    }
+
+    /** Невидимые маркеры: заставляют SystemUI увидеть "новую песню". */
+    private static String zwsp(int n) {
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < n; i++) {
+            b.append('\u200B');
+        }
+        return b.toString();
+    }
+
+    /** JSON для ключа lyricInfo — ровно та схема, что читает SystemUI. */
+    private static String infoJson(String song, String artist, String lyric,
+                                   boolean noLyric, int songId) {
+        return "{\"songName\":\"" + esc(song) + "\","
+                + "\"noLyric\":" + noLyric + ","
+                + "\"lyricType\":0,"
+                + "\"transLyric\":\"\","
+                + "\"txtLyric\":\"\","
+                + "\"artist\":\"" + esc(artist) + "\","
+                + "\"lyric\":\"" + esc(lyric) + "\","
+                + "\"id\":0,"
+                + "\"songId\":" + songId + "}";
     }
 
     /** Скачивает обложку по URL и держит её в памяти как Bitmap. */
@@ -678,7 +728,7 @@ public class MediaListener extends NotificationListenerService
 
     /** Дисковый кэш текстов: один файл на трек. */
     private java.io.File cacheFile(String artist, String title, long durSec) {
-        String key = "v2|" + (artist == null ? "" : artist) + "|" + (title == null ? "" : title)
+        String key = "v5|" + (artist == null ? "" : artist) + "|" + (title == null ? "" : title)
                 + "|" + durSec;
         String name = Integer.toHexString(key.hashCode()) + ".lrc";
         java.io.File dir = new java.io.File(getFilesDir(), "lyrics");
