@@ -14,15 +14,32 @@ android {
         applicationId = "com.netease.cloudmusic"
         minSdk = 26
         targetSdk = 35
-        versionCode = 6
-        versionName = "0.6.0-fork"
+        // Release builds get these from CI (see .github/workflows/release.yml)
+        versionCode = (System.getenv("VERSION_CODE") ?: "6").toInt()
+        versionName = System.getenv("VERSION_NAME") ?: "0.6.0-fork"
+    }
+
+    signingConfigs {
+        create("release") {
+            // CI decodes the keystore from the KEYSTORE_BASE64 secret and passes its path here
+            System.getenv("KEYSTORE_FILE")?.let { path ->
+                storeFile = file(path)
+                storePassword = System.getenv("KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("KEY_ALIAS")
+                keyPassword = System.getenv("KEY_PASSWORD")
+            }
+        }
     }
 
     buildTypes {
         release {
             isMinifyEnabled = false
-            // No release key yet: sign with the debug key
-            signingConfig = signingConfigs.getByName("debug")
+            // Without the release key (local builds) fall back to the debug key
+            signingConfig = if (System.getenv("KEYSTORE_FILE") != null) {
+                signingConfigs.getByName("release")
+            } else {
+                signingConfigs.getByName("debug")
+            }
         }
     }
 
