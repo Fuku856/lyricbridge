@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Уведомление -->
+    <string name="channel_name">Текст песни</string>
+    <string name="channel_desc">Строка текста текущего трека</string>
+    <string name="notif_searching">Ищу текст…</string>
+    <string name="notif_not_found">Текст не найден</string>
+    <string name="notif_disabled">Текст для этой песни отключён</string>
+    <string name="notif_no_player">Плеер не найден</string>
+    <string name="notif_no_track">Нет активного трека</string>
+    <string name="notif_action_search">Найти текст</string>
+
+    <!-- Главный экран -->
+    <string name="not_coloros">Похоже, это устройство не на ColorOS (OPPO / OnePlus / realme). Текст на экране блокировки работает только в ColorOS 16/17.</string>
+    <string name="status_ready">Готово</string>
+    <string name="status_ready_hint">Включите трек и заблокируйте экран.</string>
+    <string name="status_pending">Осталось шагов: %1$d</string>
+    <string name="status_pending_hint">Завершите настройку ниже.</string>
+
+    <string name="setup_title">Настройка</string>
+    <string name="setup_access_title">Доступ к уведомлениям</string>
+    <string name="setup_access_desc">Нужен, чтобы видеть, что играет плеер. Включите LyricBridge в открывшемся списке.</string>
+    <string name="setup_notif_title">Уведомления</string>
+    <string name="setup_notif_desc">Нужны для уведомления с текстом и для текста на экране блокировки.</string>
+    <string name="setup_service_title">Служба подключена</string>
+    <string name="setup_service_desc">Доступ включён, но система ещё не запустила службу (в ColorOS так бывает после обновления или перезагрузки).</string>
+    <string name="setup_service_waiting">Переподключаю…</string>
+    <string name="setup_service_failed">Автоматически переподключить не удалось. Откройте настройки, выключите и снова включите LyricBridge, затем вернитесь сюда.</string>
+    <string name="setup_battery_title">Без ограничений батареи</string>
+    <string name="setup_battery_desc">Не даёт системе закрывать LyricBridge в фоне.</string>
+    <string name="setup_autostart_title">Автозапуск (ColorOS)</string>
+    <string name="setup_autostart_desc">Разрешите LyricBridge автозапуск и работу в фоне. Приложение не может это проверить — отметьте пункт сами.</string>
+
+    <string name="now_title">Сейчас играет</string>
+    <string name="now_empty">Ничего не играет. Включите трек в любом плеере.</string>
+    <string name="now_offset">Сдвиг: %1$s</string>
+    <string name="now_not_found_hint">Найдите текст вручную или добавьте папку со своими .lrc в настройках.</string>
+
+    <string name="how_title">Как это работает</string>
+    <string name="how_body">LyricBridge берёт исполнителя и название, которые плеер сообщает системе, находит синхронизированный текст (ваши .lrc, затем lrclib.net или метаданные самого плеера) и показывает его на экране блокировки ColorOS. Root не нужен.</string>
+
+    <string name="lyrics_idle">Нет плеера</string>
+    <string name="lyrics_searching">Поиск</string>
+    <string name="lyrics_found">Текст найден</string>
+    <string name="lyrics_not_found">Не найден</string>
+    <string name="lyrics_disabled">Отключён</string>
+
+    <string name="source_player">Из плеера</string>
+    <string name="source_lrclib">lrclib.net</string>
+    <string name="source_local">На устройстве</string>
+    <string name="source_manual">Выбран вручную</string>
+    <string name="source_cache">Сохранён</string>
+
+    <!-- Сдвиг -->
+    <string name="offset_value">%1$s с</string>
+    <string name="timing_title">Сдвиг текста</string>
+    <string name="timing_desc">«+» показывает текст позже, «−» — раньше. Сохраняется для этой песни.</string>
+    <string name="timing_global_note">Ко всем песням добавляется ещё %1$s (Настройки).</string>
+
+    <!-- Поиск -->
+    <string name="search_title">Поиск текста</string>
+    <string name="search_hint">Исполнитель и название</string>
+    <string name="search_for">Сейчас играет</string>
+    <string name="search_no_track">Сначала включите эту песню в плеере.</string>
+    <string name="search_empty">Ничего не найдено. Попробуйте короче или только название.</string>
+    <string name="search_no_preview">(нет текста)</string>
+    <string name="search_unsynced_note">В этом тексте нет таймкодов, поэтому его нельзя показать на экране блокировки.</string>
+    <string name="search_applied">Текст для песни выбран</string>
+    <string name="search_marked_none">Текст для песни отключён</string>
+    <string name="search_reverted">Снова автоматический поиск</string>
+    <string name="badge_synced">Синхр.</string>
+    <string name="badge_unsynced">Без синхр.</string>
+
+    <!-- Настройки -->
+    <string name="settings_title">Настройки</string>
+    <string name="sources_title">Источники текста</string>
+    <string name="sources_desc">Проверяются сверху вниз. Выбранный вручную текст и текст от плеера всегда важнее.</string>
+    <string name="source_local_desc">Файлы .lrc в выбранной папке</string>
+    <string name="source_lrclib_desc">Открытая база, которую пополняют пользователи</string>
+    <string name="local_no_folder">Папка не выбрана.</string>
+    <string name="local_folder">%1$s · файлов: %2$d</string>
+    <string name="local_scanning">%1$s · сканирование…</string>
+    <string name="timing_global_title">Сдвиг для всех песен</string>
+    <string name="timing_global_desc">Если на вашем устройстве текст всегда спешит или отстаёт. Прибавляется к сдвигу каждой песни.</string>
+    <string name="apps_title">Плееры</string>
+    <string name="apps_desc">Выключите приложения, для которых текст не нужен (видео, подкасты…).</string>
+    <string name="apps_empty">Плееры появятся здесь, когда что-нибудь сыграют.</string>
+    <string name="cache_title">Хранилище</string>
+    <string name="cache_auto">Сохранённые тексты: %1$d (%2$s)</string>
+    <string name="cache_manual">Выбранные вручную: %1$d</string>
+    <string name="cache_confirm_title">Удалить?</string>
+    <string name="cache_confirm_auto">Сохранённые тексты загрузятся заново при воспроизведении. Выбранные вручную останутся.</string>
+    <string name="cache_confirm_manual">Выбранные вручную тексты и отключённые песни вернутся к автоматическому поиску. Это нельзя отменить.</string>
+    <string name="advanced_title">Дополнительно</string>
+    <string name="proxy_title">Публиковать текст как медиасессию</string>
+    <string name="proxy_desc">Именно так ColorOS показывает текст. Только для отладки.</string>
+    <string name="proxy_off_warning">Пока выключено, текста на экране блокировки не будет.</string>
+
+    <!-- О приложении -->
+    <string name="about_title">О приложении</string>
+    <string name="about_version">Версия %1$s</string>
+    <string name="about_tagline">Синхронизированный текст на экране блокировки ColorOS для любого плеера.</string>
+    <string name="about_credits">Авторы</string>
+    <string name="about_original">Оригинальное приложение — @shadow1_bonnie (ShadowBonn21).</string>
+    <string name="about_fork">Этот форк от Fuku856 добавляет новый интерфейс, ручной поиск, сдвиг текста и локальные .lrc.</string>
+    <string name="about_data">Тексты</string>
+    <string name="about_lrclib">Тексты из сети берутся из lrclib.net — открытой базы, которую пополняют пользователи.</string>
+    <string name="about_license">Лицензия</string>
+    <string name="about_license_body">GNU General Public License v3.0. Исходный код открыт на GitHub.</string>
+
+    <!-- Действия -->
+    <string name="action_open_settings">Открыть настройки</string>
+    <string name="action_allow">Разрешить</string>
+    <string name="action_reconnect">Переподключить</string>
+    <string name="action_retry">Ещё раз</string>
+    <string name="action_mark_done">Отметить</string>
+    <string name="action_undo">Отменить</string>
+    <string name="action_search">Найти</string>
+    <string name="action_search_lyrics">Найти текст</string>
+    <string name="action_timing">Сдвиг</string>
+    <string name="action_reset">Сбросить</string>
+    <string name="action_use_lyrics">Использовать этот текст</string>
+    <string name="action_mark_no_lyrics">Без текста</string>
+    <string name="action_revert_auto">Вернуть автопоиск</string>
+    <string name="action_choose_folder">Выбрать папку</string>
+    <string name="action_change_folder">Другая папка</string>
+    <string name="action_rescan">Пересканировать</string>
+    <string name="action_remove">Убрать</string>
+    <string name="action_delete">Удалить</string>
+    <string name="action_cancel">Отмена</string>
+
+    <!-- Доступность -->
+    <string name="cd_back">Назад</string>
+    <string name="cd_done">Готово</string>
+    <string name="cd_todo">Не готово</string>
+    <string name="cd_move_up">Выше</string>
+    <string name="cd_move_down">Ниже</string>
+</resources>

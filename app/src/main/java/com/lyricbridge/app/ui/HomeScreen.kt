@@ -1,0 +1,470 @@
+package com.lyricbridge.app.ui
+
+import android.Manifest
+import android.app.Activity
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.PowerManager
+import android.provider.Settings
+import android.service.notification.NotificationListenerService
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.lyricbridge.app.LyricBridgeState
+import com.lyricbridge.app.LyricsStatus
+import com.lyricbridge.app.MediaListener
+import com.lyricbridge.app.Prefs
+import com.lyricbridge.app.R
+import com.lyricbridge.app.ServiceState
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
+
+/** 端末の設定から読む、セットアップの状態。 */
+private data class Setup(
+    val listenerAccess: Boolean,
+    val notifPermission: Boolean,
+    val batteryOk: Boolean,
+    val autostartDone: Boolean,
+)
+
+private fun readSetup(ctx: Context): Setup {
+    val flat = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners")
+    val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
+    return Setup(
+        listenerAccess = flat != null && flat.contains(ctx.packageName),
+        notifPermission = Build.VERSION.SDK_INT < 33 ||
+            ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
+        batteryOk = pm.isIgnoringBatteryOptimizations(ctx.packageName),
+        autostartDone = Prefs.autostartConfirmed(ctx),
+    )
+}
+
+private fun requestRebind(ctx: Context) {
+    try {
+        NotificationListenerService.requestRebind(ComponentName(ctx, MediaListener::class.java))
+    } catch (_: Throwable) {
+    }
+}
+
+/** ロック画面の歌詞は ColorOS（OPPO / OnePlus / realme）だけの機能。 */
+private val isColorOs: Boolean
+    get() = Build.MANUFACTURER.lowercase() in setOf("oppo", "oneplus", "realme")
+
+private enum class RebindPhase { Idle, Waiting, Failed }
+
+@Composable
+fun HomeScreen(onNavigate: (Screen) -> Unit) {
+    val ctx = LocalContext.current
+    val state by LyricBridgeState.state.collectAsStateWithLifecycle()
+    var setup by remember { mutableStateOf(readSetup(ctx)) }
+    var showOffset by remember { mutableStateOf(false) }
+    // シートを閉じたときにも読み直す
+    val offsetMs = remember(state.trackId, showOffset) {
+        Prefs.globalOffsetMs(ctx) + Prefs.trackOffsetMs(ctx, state.trackId)
+    }
+
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        setup = readSetup(ctx)
+        // ColorOS は再インストールや再起動のあと自分でつなぎ直さないので、開くたびに頼んでみる
+        if (setup.listenerAccess && !LyricBridgeState.current().connected) requestRebind(ctx)
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.app_name)) },
+                actions = {
+                    IconButton(onClick = { onNavigate(Screen.Settings) }) {
+                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings_title))
+                    }
+                    IconButton(onClick = { onNavigate(Screen.About) }) {
+                        Icon(Icons.Filled.Info, contentDescription = stringResource(R.string.about_title))
+                    }
+                },
+            )
+        },
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = padding.calculateTopPadding() + 8.dp,
+                bottom = padding.calculateBottomPadding() + 24.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            if (!isColorOs) {
+                item { NotColorOsCard() }
+            }
+            item { StatusHeader(setup, state) }
+            item { SetupCard(setup, state, onChanged = { setup = readSetup(ctx) }) }
+            item {
+                NowPlayingCard(
+                    state = state,
+                    offsetMs = offsetMs,
+                    onSearch = { onNavigate(Screen.Search) },
+                    onTiming = { showOffset = true },
+                )
+            }
+            item {
+                SectionCard(stringResource(R.string.how_title)) {
+                    Text(stringResource(R.string.how_body), style = MaterialTheme.typography.bodyMedium)
+                }
+            }
+        }
+    }
+
+    if (showOffset && state.trackId.isNotEmpty()) {
+        OffsetSheet(trackId = state.trackId, onDismiss = { showOffset = false })
+    }
+}
+
+private fun pendingCount(s: Setup, connected: Boolean): Int =
+    listOf(s.listenerAccess, s.notifPermission, connected || !s.listenerAccess, s.batteryOk, s.autostartDone)
+        .count { !it }
+
+@Composable
+private fun NotColorOsCard() {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
+            Icon(Icons.Filled.Warning, contentDescription = null)
+            HSpace(12)
+            Text(stringResource(R.string.not_coloros), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+}
+
+@Composable
+private fun StatusHeader(setup: Setup, state: ServiceState) {
+    val pending = pendingCount(setup, state.connected)
+    val ready = pending == 0
+    Card(
+        colors = CardDefaults.cardColors(
+            containerColor = if (ready) MaterialTheme.colorScheme.primaryContainer
+            else MaterialTheme.colorScheme.tertiaryContainer,
+        ),
+    ) {
+        Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(
+                if (ready) Icons.Filled.CheckCircle else Icons.Filled.Warning,
+                contentDescription = null,
+                modifier = Modifier.size(36.dp),
+            )
+            HSpace(16)
+            Column {
+                Text(
+                    if (ready) stringResource(R.string.status_ready)
+                    else stringResource(R.string.status_pending, pending),
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Text(
+                    if (ready) stringResource(R.string.status_ready_hint)
+                    else stringResource(R.string.status_pending_hint),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun SetupCard(setup: Setup, state: ServiceState, onChanged: () -> Unit) {
+    val ctx = LocalContext.current
+    val activity = ctx as? Activity
+    var rebind by remember { mutableStateOf(RebindPhase.Idle) }
+
+    val notifLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        onChanged()
+        // 2 回断ると OS はダイアログを出さなくなる。その場合はアプリの通知設定を開く
+        if (!granted && Build.VERSION.SDK_INT >= 33 &&
+            activity?.shouldShowRequestPermissionRationale(Manifest.permission.POST_NOTIFICATIONS) == false
+        ) {
+            ctx.startSafely(
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName),
+            )
+        }
+    }
+
+    // 再接続：最大 3 秒待って、つながらなければ手順を表示する
+    LaunchedEffect(rebind) {
+        if (rebind != RebindPhase.Waiting) return@LaunchedEffect
+        requestRebind(ctx)
+        val ok = withTimeoutOrNull(3000) {
+            snapshotFlow { LyricBridgeState.state.value.connected }.first { it }
+        }
+        rebind = if (ok == true) RebindPhase.Idle else RebindPhase.Failed
+    }
+
+    val openListenerSettings = {
+        ctx.startSafely(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) ||
+            ctx.startSafely(Intent(Settings.ACTION_SETTINGS))
+    }
+
+    SectionCard(stringResource(R.string.setup_title)) {
+        SetupItem(
+            done = setup.listenerAccess,
+            title = stringResource(R.string.setup_access_title),
+            desc = stringResource(R.string.setup_access_desc),
+        ) {
+            Button(onClick = { openListenerSettings() }) { Text(stringResource(R.string.action_open_settings)) }
+        }
+        SetupItem(
+            done = setup.notifPermission,
+            title = stringResource(R.string.setup_notif_title),
+            desc = stringResource(R.string.setup_notif_desc),
+        ) {
+            Button(onClick = {
+                if (Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }) { Text(stringResource(R.string.action_allow)) }
+        }
+        if (setup.listenerAccess) {
+            SetupItem(
+                done = state.connected,
+                title = stringResource(R.string.setup_service_title),
+                desc = when (rebind) {
+                    RebindPhase.Failed -> stringResource(R.string.setup_service_failed)
+                    else -> stringResource(R.string.setup_service_desc)
+                },
+            ) {
+                when (rebind) {
+                    RebindPhase.Waiting -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                        HSpace()
+                        Text(stringResource(R.string.setup_service_waiting))
+                    }
+                    RebindPhase.Failed -> Row {
+                        Button(onClick = { openListenerSettings() }) {
+                            Text(stringResource(R.string.action_open_settings))
+                        }
+                        HSpace()
+                        OutlinedButton(onClick = { rebind = RebindPhase.Waiting }) {
+                            Text(stringResource(R.string.action_retry))
+                        }
+                    }
+                    RebindPhase.Idle -> Button(onClick = { rebind = RebindPhase.Waiting }) {
+                        Text(stringResource(R.string.action_reconnect))
+                    }
+                }
+            }
+        }
+        SetupItem(
+            done = setup.batteryOk,
+            title = stringResource(R.string.setup_battery_title),
+            desc = stringResource(R.string.setup_battery_desc),
+        ) {
+            Button(onClick = {
+                @Suppress("BatteryLife")
+                val direct = Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:" + ctx.packageName),
+                )
+                ctx.startSafely(direct) || ctx.startSafely(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+            }) { Text(stringResource(R.string.action_allow)) }
+        }
+        SetupItem(
+            done = setup.autostartDone,
+            title = stringResource(R.string.setup_autostart_title),
+            desc = stringResource(R.string.setup_autostart_desc),
+            onUndo = { Prefs.setAutostartConfirmed(ctx, false); onChanged() },
+        ) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = { openAutostartSettings(ctx) }) {
+                    Text(stringResource(R.string.action_open_settings))
+                }
+                OutlinedButton(onClick = { Prefs.setAutostartConfirmed(ctx, true); onChanged() }) {
+                    Text(stringResource(R.string.action_mark_done))
+                }
+            }
+        }
+    }
+}
+
+/** ColorOS の自動起動の画面。版によって場所が違うので順に試し、だめならアプリ情報を開く。 */
+private fun openAutostartSettings(ctx: Context) {
+    val candidates = listOf(
+        ComponentName("com.coloros.safecenter", "com.coloros.safecenter.startupapp.StartupAppListActivity"),
+        ComponentName("com.oplus.safecenter", "com.oplus.safecenter.startupapp.StartupAppListActivity"),
+        ComponentName("com.coloros.safecenter", "com.coloros.safecenter.permission.startup.StartupAppListActivity"),
+    )
+    for (c in candidates) {
+        if (ctx.startSafely(Intent().setComponent(c))) return
+    }
+    ctx.startSafely(
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + ctx.packageName)),
+    )
+}
+
+/** チェックリストの 1 行。済んだ項目はタイトルだけにたたむ。 */
+@Composable
+private fun SetupItem(
+    done: Boolean,
+    title: String,
+    desc: String,
+    onUndo: (() -> Unit)? = null,
+    action: @Composable () -> Unit,
+) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+        val icon: ImageVector = if (done) Icons.Filled.CheckCircle else Icons.Outlined.Circle
+        Icon(
+            icon,
+            contentDescription = if (done) stringResource(R.string.cd_done) else stringResource(R.string.cd_todo),
+            tint = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
+            modifier = Modifier.padding(top = 2.dp),
+        )
+        HSpace(12)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+                if (done && onUndo != null) {
+                    TextButton(onClick = onUndo) { Text(stringResource(R.string.action_undo)) }
+                }
+            }
+            if (!done) {
+                Text(desc, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                action()
+            }
+        }
+    }
+}
+
+@Composable
+private fun NowPlayingCard(state: ServiceState, offsetMs: Int, onSearch: () -> Unit, onTiming: () -> Unit) {
+    val ctx = LocalContext.current
+    SectionCard(stringResource(R.string.now_title)) {
+        if (!state.hasTrack) {
+            Text(
+                stringResource(R.string.now_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            return@SectionCard
+        }
+        Text(
+            state.title,
+            style = MaterialTheme.typography.titleLarge,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        val meta = listOfNotNull(
+            state.artist.takeIf { it.isNotEmpty() },
+            state.playerPackage.takeIf { it.isNotEmpty() }?.let { ctx.appLabel(it) },
+        ).joinToString(" · ")
+        if (meta.isNotEmpty()) {
+            Text(meta, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (state.lyricsStatus == LyricsStatus.SEARCHING) {
+                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            }
+            Badge(
+                statusLabel(state.lyricsStatus),
+                container = if (state.lyricsStatus == LyricsStatus.NOT_FOUND) MaterialTheme.colorScheme.errorContainer
+                else MaterialTheme.colorScheme.secondaryContainer,
+            )
+            if (state.source.isNotEmpty()) Badge(sourceLabel(state.source), MaterialTheme.colorScheme.surfaceVariant)
+        }
+        if (offsetMs != 0) {
+            Text(
+                stringResource(R.string.now_offset, stringResource(R.string.offset_value, formatOffset(offsetMs))),
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        if (state.lyricsStatus == LyricsStatus.NOT_FOUND) {
+            Text(stringResource(R.string.now_not_found_hint), style = MaterialTheme.typography.bodyMedium)
+        }
+        Spacer(Modifier.height(4.dp))
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = onSearch) { Text(stringResource(R.string.action_search_lyrics)) }
+            OutlinedButton(onClick = onTiming, enabled = state.lyricsStatus == LyricsStatus.FOUND) {
+                Text(stringResource(R.string.action_timing))
+            }
+        }
+    }
+}
+
+/** 曲ごとのタイミング補正。変えるとすぐロック画面に反映する（連打はサービス側でまとめる）。 */
+@Composable
+private fun OffsetSheet(trackId: String, onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    var value by remember(trackId) { mutableIntStateOf(Prefs.trackOffsetMs(ctx, trackId)) }
+    val global = Prefs.globalOffsetMs(ctx)
+    val set: (Int) -> Unit = { v ->
+        value = v
+        Prefs.setTrackOffsetMs(ctx, trackId, v)
+        LyricBridgeState.hooks?.reapplyOffset()
+    }
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 20.dp).padding(bottom = 32.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Text(stringResource(R.string.timing_title), style = MaterialTheme.typography.titleLarge)
+            Text(stringResource(R.string.timing_desc), style = MaterialTheme.typography.bodyMedium)
+            OffsetStepper(value, set)
+            if (global != 0) {
+                Text(
+                    stringResource(R.string.timing_global_note, stringResource(R.string.offset_value, formatOffset(global))),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            TextButton(onClick = { set(0) }, enabled = value != 0) { Text(stringResource(R.string.action_reset)) }
+        }
+    }
+}
