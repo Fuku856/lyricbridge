@@ -30,8 +30,11 @@ public class MediaListener extends NotificationListenerService
     private static final String TAG = "LyricBridge";
     private static final String CHANNEL_ID = "lyrics";
     private static final int NOTIF_ID = 42;
-    /** プレイヤー不在がこの回数（400ms 刻み = 約 30 秒）続いたら通知を消す。 */
-    private static final int IDLE_TICKS_BEFORE_CANCEL = 75;
+    /**
+     * 再生していない状態がこの回数（400ms 刻み = 約 2 秒）続いたら通知を消す。
+     * 曲の切り替わりで一瞬だけ停止扱いになるので、すぐには消さない。
+     */
+    private static final int STOPPED_TICKS_BEFORE_CANCEL = 5;
     /** タイミング補正の連打をまとめる待ち時間。 */
     private static final long OFFSET_DEBOUNCE_MS = 500;
     /** 通知から開いたときに表示する画面。 */
@@ -70,6 +73,10 @@ public class MediaListener extends NotificationListenerService
     private long lastPushWallMs;
     private int jumpGen;
     private int idleTicks;
+    /** 通知を出したまま、再生していない状態が続いている回数。 */
+    private int stoppedTicks;
+    /** 再生が止まったので通知を消した。次に出すときは歌詞も読み直させる。 */
+    private boolean hiddenWhileStopped;
     /** Счётчик смены обложки: без него sig не менялся при новой картинке того же трека. */
     private int artSeq;
     /** Удерживаем позицию после seek, пока плеер не догонит. */
@@ -182,6 +189,8 @@ public class MediaListener extends NotificationListenerService
         LyricBridgeState.setConnected(true);
         LyricBridgeState.setHooks(hooks);
         createChannel(this);
+        // 前のプロセスが出した通知が残っていることがある。再生中なら次の tick で出し直す。
+        cancelNotification();
         bindSessions();
         handler.postDelayed(ticker, 300);
     }
@@ -541,15 +550,22 @@ public class MediaListener extends NotificationListenerService
             line = cur.get(idx).text;
         }
 
-        // Плеера давно нет — убираем уведомление, чтобы не висело зря.
-        // Пока плеер есть (даже на паузе), не трогаем: без уведомления SystemUI
-        // перестаёт считать сессию медийной и текст пропадает.
-        boolean idleLong = controller == null && idleTicks >= IDLE_TICKS_BEFORE_CANCEL;
-        if (idleLong) {
-            if (posted) {
+        // 通知は再生中だけ出す。一時停止・停止・プレイヤー不在なら、少し待って消す。
+        if (!isPlaying(st)) {
+            if (posted && ++stoppedTicks >= STOPPED_TICKS_BEFORE_CANCEL) {
                 cancelNotification();
+                hiddenWhileStopped = true;
             }
         } else {
+            stoppedTicks = 0;
+            if (hiddenWhileStopped) {
+                // 通知がない間、SystemUI はこのセッションをメディア扱いせず歌詞を捨てる。
+                // 再開時は新しい曲と同じ形で公開し直して、歌詞を読み直させる。
+                hiddenWhileStopped = false;
+                lastMetaSig = "";
+                jumpGen++;
+                forcePush = true;
+            }
             String head = notifHead(line);
             String sub = notifSub();
             String sig = head + "\u0000" + sub;
@@ -561,6 +577,26 @@ public class MediaListener extends NotificationListenerService
         }
         if (Prefs.proxyEnabled(this)) {
             publishProxy(line, posMs);
+        }
+    }
+
+    /** 再生中か。バッファ中や曲送り中も、再生の途中として扱う。 */
+    private static boolean isPlaying(PlaybackState st) {
+        if (st == null) {
+            return false;
+        }
+        switch (st.getState()) {
+            case PlaybackState.STATE_PLAYING:
+            case PlaybackState.STATE_BUFFERING:
+            case PlaybackState.STATE_CONNECTING:
+            case PlaybackState.STATE_FAST_FORWARDING:
+            case PlaybackState.STATE_REWINDING:
+            case PlaybackState.STATE_SKIPPING_TO_NEXT:
+            case PlaybackState.STATE_SKIPPING_TO_PREVIOUS:
+            case PlaybackState.STATE_SKIPPING_TO_QUEUE_ITEM:
+                return true;
+            default:
+                return false;
         }
     }
 
@@ -978,6 +1014,7 @@ public class MediaListener extends NotificationListenerService
             nm.cancel(NOTIF_ID);
         }
         posted = false;
+        stoppedTicks = 0;
         lastNotifSig = "";
         lastIndex = Integer.MIN_VALUE;
     }
