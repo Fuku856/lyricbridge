@@ -3,7 +3,6 @@ package com.lyricbridge.app
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.runtime.getValue
@@ -14,6 +13,7 @@ import androidx.compose.runtime.setValue
 import com.lyricbridge.app.ui.AboutScreen
 import com.lyricbridge.app.ui.HomeScreen
 import com.lyricbridge.app.ui.Screen
+import com.lyricbridge.app.ui.ScreenHost
 import com.lyricbridge.app.ui.SearchScreen
 import com.lyricbridge.app.ui.SettingsScreen
 import com.lyricbridge.app.ui.theme.LyricBridgeTheme
@@ -38,14 +38,13 @@ class MainActivity : ComponentActivity() {
 
         setContent {
             LyricBridgeTheme {
-                BackHandler(enabled = screen != Screen.Home) { screen = Screen.Home }
-                val go: (Screen) -> Unit = { screen = it }
-                val back = { screen = Screen.Home }
-                when (screen) {
-                    Screen.Home -> HomeScreen(onNavigate = go)
-                    Screen.Search -> key(searchRequest) { SearchScreen(onBack = back) }
-                    Screen.Settings -> SettingsScreen(onBack = back)
-                    Screen.About -> AboutScreen(onBack = back)
+                ScreenHost(screen, onHome = { screen = Screen.Home }) { current, back ->
+                    when (current) {
+                        Screen.Home -> HomeScreen(onNavigate = { screen = it })
+                        Screen.Search -> key(searchRequest) { SearchScreen(onBack = back) }
+                        Screen.Settings -> SettingsScreen(onBack = back)
+                        Screen.About -> AboutScreen(onBack = back)
+                    }
                 }
             }
         }
