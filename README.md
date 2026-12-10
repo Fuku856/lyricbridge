@@ -1,126 +1,126 @@
 # LyricBridge
 
-**English version:** [README.en.md](README.en.md) · **日本語:** [README.ja.md](README.ja.md)
+**Русская версия:** [README.ru.md](README.ru.md) · **日本語:** [README.ja.md](README.ja.md)
 
-Показывает синхронизированный текст песни **на экране блокировки устройств с ColorOS 16/17** для любого Android-плеера — Tidal, Spotify, Yandex Music, VK, Deezer, локальных и любых других. Не требует root.
+Shows **synced song lyrics on the lockscreen of devices running ColorOS 16/17** for any Android music player — Tidal, Spotify, Yandex Music, VK, Deezer, local players and everything else. No root required.
 
-Разработано и протестировано на **OPPO Find X7 Ultra (PHY110)**, ColorOS 17 (Android 17), ядро 6.1.157.
+Developed and tested on **OPPO Find X7 Ultra (PHY110)**, ColorOS 17 (Android 17), kernel 6.1.157.
 
-Автор: **[@shadow1_bonnie](https://t.me/shadow1_bonnie)** · Форк: **Fuku856**
+Author: **[@shadow1_bonnie](https://t.me/shadow1_bonnie)** · Fork by **Fuku856**
 
-### Что добавляет этот форк
+### What this fork adds
 
-- Новый интерфейс на Material 3 (Jetpack Compose), цвета Material You и тёмная тема.
-- Пошаговая настройка с живым статусом: доступ к уведомлениям, уведомления, подключение службы, батарея и автозапуск ColorOS.
-- Ручной поиск текста, «без текста для этой песни», сдвиг текста для песни и для всех песен.
-- Источники текста с порядком и переключателями: свои `.lrc` в папке (UTF-8 или Shift_JIS) и lrclib.net.
-- Выбор плееров, управление хранилищем, уведомление на языке системы (английский, японский, русский).
+- New Material 3 (Jetpack Compose) interface with Material You colors and dark theme.
+- Setup checklist with live status: notification access, notifications, service connection, battery and ColorOS auto-launch.
+- Manual lyrics search, "no lyrics for this song", and per-song / global timing adjustment.
+- Lyrics sources you can reorder and switch: your own `.lrc` files in a folder (UTF-8 or Shift_JIS) and lrclib.net.
+- Settings for which players get lyrics, storage management, localized notification (English, Japanese, Russian — follows the system / per-app language).
 
 ---
 
-## Как это работает
+## How it works
 
-В ColorOS есть штатный слой «текст на локскрине», но он включается только для приложений из белого списка SystemUI и только если приложение само отдаёт LRC в метаданных `MediaSession`.
+ColorOS has a built-in "lyrics on lockscreen" layer, but it only turns on for packages from the SystemUI whitelist, and only if the app itself publishes LRC inside its `MediaSession` metadata.
 
-LyricBridge обходит это так:
+LyricBridge gets around this:
 
-1. **Читает активную `MediaSession`** любого плеера через `NotificationListenerService` — система сама отдаёт название, исполнителя, длительность, обложку и позицию.
-2. **Находит текст** в открытой базе [lrclib.net](https://lrclib.net) или берёт его напрямую из метаданных плеера, если тот публикует LRC (`ucar.media.metadata.LYRICS_WHOLE`, `lyricInfo` — так делают QQ Music, Kugou, NetEase).
-3. **Публикует свою `MediaSession`-двойника** с ключом `lyricInfo` (JSON с полями `songName`, `artist`, `lyric`, `songId` и др.) — именно его читает `LyricParser` в SystemUI.
-4. **Маскируется под пакет из белого списка** (`com.netease.cloudmusic`), иначе ColorOS не включит слой текста.
-5. Управление — play/pause/next/prev/seek — **пробрасывается в настоящий плеер**.
+1. **Reads the active `MediaSession`** of any player through `NotificationListenerService` — the system exposes title, artist, duration, artwork and playback position.
+2. **Finds the lyrics** in the open [lrclib.net](https://lrclib.net) database, or takes them straight from the player's metadata when the player publishes LRC (`ucar.media.metadata.LYRICS_WHOLE`, `lyricInfo` — that is what QQ Music, Kugou and NetEase do).
+3. **Publishes its own proxy `MediaSession`** carrying the `lyricInfo` key (a JSON with `songName`, `artist`, `lyric`, `songId` and friends) — this is exactly what `LyricParser` inside SystemUI reads.
+4. **Masquerades as a whitelisted package** (`com.netease.cloudmusic`); otherwise ColorOS never enables the lyric layer.
+5. Transport controls — play/pause/next/prev/seek — are **forwarded to the real player**.
 
-### Ключевые технические детали
+### Key technical notes
 
-| Компонент | Роль |
+| Component | Role |
 |---|---|
-| `MediaListener` | `NotificationListenerService`: следит за сессиями, тянет текст, публикует прокси-сессию и уведомление |
-| `Lrc` | парсер `.lrc` с таймкодами |
-| `LyricsApi` | клиент lrclib: точный запрос → поиск по полям → поиск по названию, с проверкой совпадения названия и длительности |
-| `LyricsRepository` | порядок поиска: ручной выбор → кэш → включённые источники (`LocalLrcProvider`, `LrclibProvider`) |
-| `LyricsStore` | кэш и ручной выбор на диске |
-| `MainActivity` + `ui/` | экраны на Compose: настройка, сейчас играет, поиск, настройки, о приложении |
+| `MediaListener` | `NotificationListenerService`: watches sessions, fetches lyrics, publishes the proxy session and the notification |
+| `Lrc` | timestamped `.lrc` parser |
+| `LyricsApi` | lrclib client: exact lookup → field search → title search, with title and duration verification |
+| `LyricsRepository` | lookup order: your choice → cache → enabled sources (`LocalLrcProvider`, `LrclibProvider`) |
+| `LyricsStore` | lyrics cache and manual choices on disk |
+| `MainActivity` + `ui/` | Compose screens: setup, now playing, search, settings, about |
 
-Особенности, найденные опытным путём:
+Things discovered the hard way:
 
-- Метаданные нужно публиковать **при смене строки**, но не чаще — иначе SystemUI перезапускает анимацию и текст мигает.
-- Позицию в `PlaybackState` нельзя толкать слишком часто — карточка перерисовывается и панель текста гаснет.
-- `speed` в паузе должен быть `0`, иначе система «уезжает» вперёд по времени.
-- При смене трека нужно сбрасывать накопленный LRC и обложку, иначе показывается текст/картинка предыдущей песни.
-- Служебная строка `[00:00.00]` не заменяет отсутствующий текст: ColorOS рисует панель только для настоящих строк.
-
----
-
-## Установка
-
-1. Установите APK из [Releases](../../releases) (или соберите сами).
-2. Откройте приложение и выдайте **доступ к уведомлениям** (Настройки → Уведомления → Доступ к уведомлениям → LyricBridge).
-3. Разрешите **уведомления**.
-4. Включите трек в любом плеере и заблокируйте экран.
-
-На главном экране видно, какие шаги ещё не сделаны. Если служба не подключена — нажмите **«Переподключить»**: ColorOS не перепривязывает слушатель после переустановки/перезагрузки сам, а если не выйдет, приложение подскажет, какой переключатель нажать.
-
-Если текст неверный или не найден — **«Найти текст»** на главном экране или в уведомлении. Если спешит или отстаёт — **«Сдвиг»**.
+- Metadata must be published **on lyric-line change**, but not more often — otherwise SystemUI restarts the animation and the text flickers.
+- Playback position inside `PlaybackState` must not be pushed too often — the card redraws and the lyric panel disappears.
+- `speed` must be `0` when paused, otherwise the system drifts ahead in time.
+- On track change the accumulated LRC and artwork must be reset, otherwise the previous song's text or cover is shown.
+- A placeholder line at `[00:00.00]` cannot replace missing lyrics: ColorOS renders the panel only for real lyric lines.
 
 ---
 
-## Сборка
+## Installation
 
-Требуется: Android SDK (platform 37), JDK 17+ (подойдёт встроенный в Android Studio).
+1. Install the APK from [Releases](../../releases) (or build it yourself).
+2. Open the app and grant **notification access** (Settings → Notifications → Notification access → LyricBridge).
+3. Allow **notifications**.
+4. Play a track in any player and lock the screen.
+
+The home screen shows a checklist of what is still missing. If the service is not connected, press **Reconnect**: ColorOS does not rebind the listener by itself after a reinstall or reboot, and if reconnecting fails the app tells you which switch to toggle.
+
+If the lyrics are wrong or missing, use **Search lyrics** on the home screen (or in the notification). If they are early or late, use **Timing**.
+
+---
+
+## Building
+
+Requirements: Android SDK (platform 37), JDK 17+ (the one bundled with Android Studio works).
 
 ```powershell
-# сборка (app/build/outputs/apk/debug/app-debug.apk)
+# build (app/build/outputs/apk/debug/app-debug.apk)
 .\gradlew.bat assembleDebug
 
-# сборка + установка на устройство
+# build and install to a connected device
 .\gradlew.bat installDebug
 
-# юнит-тесты
+# unit tests
 .\gradlew.bat testDebugUnitTest
 ```
 
-APK подписывается локальным debug-ключом, не таким, как у релизов оригинала: перед установкой форка удалите оригинальное приложение.
+The APK is signed with the local debug key, which differs from the upstream releases: uninstall the upstream app before installing this fork.
 
 ---
 
-## Структура
+## Project layout
 
 ```
 app/src/main/
   AndroidManifest.xml
   java/com/lyricbridge/app/
-    MainActivity.kt        хост Compose
-    ui/                    экраны (Home, Search, Settings, About) и тема
-    LyricBridgeState.kt    общее состояние службы и экранов
-    Prefs.kt               настройки
-    MediaListener.java     ядро: сессии, текст, прокси-сессия, уведомление
-    LyricsRepository.java  порядок поиска
-    LyricsStore.java       кэш и ручной выбор
-    LocalLrcProvider.java  .lrc из выбранной папки
+    MainActivity.kt        Compose host
+    ui/                    screens (Home, Search, Settings, About) and theme
+    LyricBridgeState.kt    state shared between the service and the screens
+    Prefs.kt               settings
+    MediaListener.java     core: sessions, lyrics, proxy session, notification
+    LyricsRepository.java  lookup order
+    LyricsStore.java       cache and manual choices
+    LocalLrcProvider.java  .lrc files from a chosen folder
     LrclibProvider.java    lrclib.net
-    LyricsApi.java         клиент lrclib + разбор JSON
-    Lrc.java               парсер LRC и сдвиг времени
-  res/                     строки (en, ja, ru), иконки
-app/src/test/              юнит-тесты
-make_icons.py              генерация иконок
+    LyricsApi.java         lrclib client + JSON parsing
+    Lrc.java               LRC parser and time shift
+  res/                     strings (en, ja, ru), icons
+app/src/test/              unit tests
+make_icons.py              icon generation
 ```
 
 ---
 
-## Ограничения
+## Limitations
 
-- Работает **только на ColorOS** (использует её белый список и ключи метаданных).
-- Маскировка под чужой пакет — вынужденная мера: без root иначе слой текста не включается.
-- Для треков с инструментальным вступлением панель появляется с первой настоящей строки текста: заглушку оболочка не отображает.
-- Текст ищется по названию и исполнителю; редкие издания и ремиксы могут не найтись.
-- Кэш текстов хранится локально, найденные треки открываются мгновенно и без сети.
-
----
-
-## Дисклеймер
-
-Проект не модифицирует плееры и не обходит их защиту: он читает публичные метаданные `MediaSession` и показывает текст в своей сессии. Используйте на своём устройстве.
+- Works **only on ColorOS** (it relies on its package whitelist and metadata keys).
+- The package masquerade is a forced workaround: without root the lyric layer is not enabled for third-party packages.
+- For tracks with an instrumental intro the panel appears at the first real lyric line; the shell does not render placeholders.
+- Lyrics are matched by title and artist; rare editions and remixes may not be found.
+- Lyrics are cached locally, so previously played tracks open instantly and offline.
 
 ---
 
-Сделано **[@shadow1_bonnie](https://t.me/shadow1_bonnie)** · форк **Fuku856** · LyricBridge 0.6.0-fork · GPLv3
+## Disclaimer
+
+The project does not modify players and does not bypass their protection: it reads public `MediaSession` metadata and renders lyrics in its own session. Use it on your own device.
+
+---
+
+Made by **[@shadow1_bonnie](https://t.me/shadow1_bonnie)** · fork by **Fuku856** · LyricBridge 0.6.0-fork · GPLv3

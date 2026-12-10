@@ -1,6 +1,6 @@
 # LyricBridge（フォーク版）
 
-**English:** [README.en.md](README.en.md) · **Русский:** [README.md](README.md)
+**English:** [README.md](README.md) · **Русский:** [README.ru.md](README.ru.md)
 
 **ColorOS 16/17 のロック画面に、どのプレイヤーでも同期歌詞を表示する**アプリです。Tidal、Spotify、Deezer、ローカルプレイヤーなど、Android のメディアセッションを出すアプリが対象です。root は不要です。
 
