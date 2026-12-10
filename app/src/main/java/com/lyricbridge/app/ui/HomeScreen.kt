@@ -12,45 +12,48 @@ import android.os.PowerManager
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.CheckCircle
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Circle
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Settings
+import androidx.compose.material.icons.outlined.Timer
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -58,25 +61,28 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.graphics.drawable.toBitmap
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lyricbridge.app.LyricBridgeState
 import com.lyricbridge.app.LyricsStatus
-import com.lyricbridge.app.MediaListener
 import com.lyricbridge.app.Prefs
 import com.lyricbridge.app.R
 import com.lyricbridge.app.ServiceGuard
 import com.lyricbridge.app.ServiceState
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** 端末の設定から読む、セットアップの状態。 */
@@ -121,56 +127,43 @@ fun HomeScreen(onNavigate: (Screen) -> Unit) {
         ServiceGuard.checkSoon(ctx)
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.app_name)) },
-                actions = {
-                    IconButton(onClick = { onNavigate(Screen.Settings) }) {
-                        Icon(Icons.Filled.Settings, contentDescription = stringResource(R.string.settings_title))
-                    }
-                    IconButton(onClick = { onNavigate(Screen.About) }) {
-                        Icon(Icons.Filled.Info, contentDescription = stringResource(R.string.about_title))
-                    }
-                },
-            )
+    AppScaffold(
+        title = stringResource(R.string.app_name),
+        actions = {
+            IconButton(onClick = { onNavigate(Screen.Settings) }) {
+                Icon(Icons.Outlined.Settings, contentDescription = stringResource(R.string.settings_title))
+            }
         },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = padding.calculateTopPadding() + 8.dp,
-                bottom = padding.calculateBottomPadding() + 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            if (!isColorOs) {
-                item { NotColorOsCard() }
-            }
-            val nowPlaying: @Composable () -> Unit = {
-                NowPlayingCard(
-                    state = state,
-                    offsetMs = offsetMs,
-                    onSearch = { onNavigate(Screen.Search) },
-                    onTiming = { showOffset = true },
+    ) {
+        if (!isColorOs) {
+            item { NotColorOsCard() }
+        }
+        val nowPlaying: @Composable () -> Unit = {
+            NowPlayingCard(
+                state = state,
+                offsetMs = offsetMs,
+                onSearch = { onNavigate(Screen.Search) },
+                onTiming = { showOffset = true },
+            )
+        }
+        val reload = { setup = readSetup(ctx) }
+        // セットアップが済んだら、毎日見る「再生中」を上に出す
+        if (setupSteps(setup, state.connected).all { it }) {
+            item { nowPlaying() }
+            item { ReadyCard(setup, state, onChanged = reload) }
+        } else {
+            item { StatusHeader(setup, state) }
+            item { Group(stringResource(R.string.setup_title)) { SetupItems(setup, state, reload) } }
+            item { nowPlaying() }
+        }
+        item {
+            Group(stringResource(R.string.how_title)) {
+                Text(
+                    stringResource(R.string.how_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(RowPadding),
                 )
-            }
-            val reload = { setup = readSetup(ctx) }
-            // セットアップが済んだら、毎日見る「再生中」を上に出す
-            if (pendingCount(setup, state.connected) == 0) {
-                item { nowPlaying() }
-                item { ReadyCard(setup, state, onChanged = reload) }
-            } else {
-                item { StatusHeader(setup, state) }
-                item { SectionCard(stringResource(R.string.setup_title)) { SetupItems(setup, state, reload) } }
-                item { nowPlaying() }
-            }
-            item {
-                SectionCard(stringResource(R.string.how_title)) {
-                    Text(stringResource(R.string.how_body), style = MaterialTheme.typography.bodyMedium)
-                }
             }
         }
     }
@@ -180,16 +173,16 @@ fun HomeScreen(onNavigate: (Screen) -> Unit) {
     }
 }
 
-private fun pendingCount(s: Setup, connected: Boolean): Int =
-    listOf(s.listenerAccess, s.notifPermission, connected || !s.listenerAccess, s.batteryOk, s.autostartDone)
-        .count { !it }
+/** セットアップの各項目が済んでいるか。接続は、アクセスを許可するまで項目に出さない。 */
+private fun setupSteps(s: Setup, connected: Boolean): List<Boolean> =
+    listOfNotNull(s.listenerAccess, s.notifPermission, connected.takeIf { s.listenerAccess }, s.batteryOk, s.autostartDone)
 
 @Composable
 private fun NotColorOsCard() {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.Top) {
-            Icon(Icons.Filled.Warning, contentDescription = null)
-            HSpace(12)
+    Group {
+        Row(Modifier.padding(RowPadding), verticalAlignment = Alignment.CenterVertically) {
+            IconBubble(Icons.Outlined.WarningAmber, MaterialTheme.colorScheme.error)
+            HSpace(16)
             Text(stringResource(R.string.not_coloros), style = MaterialTheme.typography.bodyMedium)
         }
     }
@@ -197,19 +190,30 @@ private fun NotColorOsCard() {
 
 @Composable
 private fun StatusHeader(setup: Setup, state: ServiceState) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
-        Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Filled.Warning, contentDescription = null, modifier = Modifier.size(36.dp))
-            HSpace(16)
-            Column {
-                Text(
-                    stringResource(R.string.status_pending, pendingCount(setup, state.connected)),
-                    style = MaterialTheme.typography.titleLarge,
-                    fontWeight = FontWeight.SemiBold,
+    val steps = setupSteps(setup, state.connected)
+    Group {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBubble(Icons.Outlined.Checklist)
+                HSpace(16)
+                StatusText(
+                    stringResource(R.string.status_pending, steps.count { !it }),
+                    stringResource(R.string.status_pending_hint),
                 )
-                Text(stringResource(R.string.status_pending_hint), style = MaterialTheme.typography.bodyMedium)
             }
+            LinearProgressIndicator(
+                progress = { steps.count { it } / steps.size.toFloat() },
+                modifier = Modifier.fillMaxWidth(),
+            )
         }
+    }
+}
+
+@Composable
+private fun StatusText(title: String, hint: String, modifier: Modifier = Modifier) {
+    Column(modifier) {
+        Text(title, style = MaterialTheme.typography.titleMedium)
+        Text(hint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
@@ -217,31 +221,30 @@ private fun StatusHeader(setup: Setup, state: ServiceState) {
 @Composable
 private fun ReadyCard(setup: Setup, state: ServiceState, onChanged: () -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+    Group {
         Row(
             Modifier
                 .fillMaxWidth()
                 .clickable(onClickLabel = stringResource(R.string.setup_title)) { open = !open }
-                .padding(16.dp),
+                .padding(RowPadding),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(Icons.Filled.CheckCircle, contentDescription = null)
-            HSpace(12)
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(R.string.status_ready),
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(stringResource(R.string.status_ready_hint), style = MaterialTheme.typography.bodyMedium)
-            }
+            IconBubble(Icons.Filled.Check)
+            HSpace(16)
+            StatusText(
+                stringResource(R.string.status_ready),
+                stringResource(R.string.status_ready_hint),
+                Modifier.weight(1f),
+            )
             Icon(
                 if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
                 contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
             )
         }
-        if (open) {
-            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+        AnimatedVisibility(open) {
+            Column {
+                GroupDivider()
                 SetupItems(setup, state, onChanged)
             }
         }
@@ -287,18 +290,20 @@ private fun SetupItems(setup: Setup, state: ServiceState, onChanged: () -> Unit)
         title = stringResource(R.string.setup_access_title),
         desc = stringResource(R.string.setup_access_desc),
     ) {
-        Button(onClick = { openListenerSettings() }) { Text(stringResource(R.string.action_open_settings)) }
+        FilledTonalButton(onClick = { openListenerSettings() }) { Text(stringResource(R.string.action_open_settings)) }
     }
+    GroupDivider()
     SetupItem(
         done = setup.notifPermission,
         title = stringResource(R.string.setup_notif_title),
         desc = stringResource(R.string.setup_notif_desc),
     ) {
-        Button(onClick = {
+        FilledTonalButton(onClick = {
             if (Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }) { Text(stringResource(R.string.action_allow)) }
     }
     if (setup.listenerAccess) {
+        GroupDivider()
         SetupItem(
             done = state.connected,
             title = stringResource(R.string.setup_service_title),
@@ -314,7 +319,7 @@ private fun SetupItems(setup: Setup, state: ServiceState, onChanged: () -> Unit)
                     Text(stringResource(R.string.setup_service_waiting))
                 }
                 RebindPhase.Failed -> Row {
-                    Button(onClick = { openListenerSettings() }) {
+                    FilledTonalButton(onClick = { openListenerSettings() }) {
                         Text(stringResource(R.string.action_open_settings))
                     }
                     HSpace()
@@ -322,18 +327,19 @@ private fun SetupItems(setup: Setup, state: ServiceState, onChanged: () -> Unit)
                         Text(stringResource(R.string.action_retry))
                     }
                 }
-                RebindPhase.Idle -> Button(onClick = { rebind = RebindPhase.Waiting }) {
+                RebindPhase.Idle -> FilledTonalButton(onClick = { rebind = RebindPhase.Waiting }) {
                     Text(stringResource(R.string.action_reconnect))
                 }
             }
         }
     }
+    GroupDivider()
     SetupItem(
         done = setup.batteryOk,
         title = stringResource(R.string.setup_battery_title),
         desc = stringResource(R.string.setup_battery_desc),
     ) {
-        Button(onClick = {
+        FilledTonalButton(onClick = {
             @Suppress("BatteryLife")
             val direct = Intent(
                 Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
@@ -342,6 +348,7 @@ private fun SetupItems(setup: Setup, state: ServiceState, onChanged: () -> Unit)
             ctx.startSafely(direct) || ctx.startSafely(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
         }) { Text(stringResource(R.string.action_allow)) }
     }
+    GroupDivider()
     SetupItem(
         done = setup.autostartDone,
         title = stringResource(R.string.setup_autostart_title),
@@ -349,7 +356,7 @@ private fun SetupItems(setup: Setup, state: ServiceState, onChanged: () -> Unit)
         onUndo = { Prefs.setAutostartConfirmed(ctx, false); onChanged() },
     ) {
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { openAutostartSettings(ctx) }) {
+            FilledTonalButton(onClick = { openAutostartSettings(ctx) }) {
                 Text(stringResource(R.string.action_open_settings))
             }
             OutlinedButton(onClick = { Prefs.setAutostartConfirmed(ctx, true); onChanged() }) {
@@ -383,15 +390,17 @@ private fun SetupItem(
     onUndo: (() -> Unit)? = null,
     action: @Composable () -> Unit,
 ) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.Top) {
+    Row(
+        Modifier.fillMaxWidth().padding(RowPadding),
+        verticalAlignment = if (done) Alignment.CenterVertically else Alignment.Top,
+    ) {
         val icon: ImageVector = if (done) Icons.Filled.CheckCircle else Icons.Outlined.Circle
         Icon(
             icon,
             contentDescription = if (done) stringResource(R.string.cd_done) else stringResource(R.string.cd_todo),
             tint = if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline,
-            modifier = Modifier.padding(top = 2.dp),
         )
-        HSpace(12)
+        HSpace(16)
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(title, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
@@ -400,7 +409,7 @@ private fun SetupItem(
                 }
             }
             if (!done) {
-                Text(desc, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(desc, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 action()
             }
         }
@@ -409,73 +418,138 @@ private fun SetupItem(
 
 @Composable
 private fun NowPlayingCard(state: ServiceState, offsetMs: Int, onSearch: () -> Unit, onTiming: () -> Unit) {
-    SectionCard(stringResource(R.string.now_title)) {
+    Group(stringResource(R.string.now_title)) {
         if (!state.hasTrack) {
-            Text(
-                stringResource(R.string.now_empty),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            return@SectionCard
-        }
-        Text(
-            state.title,
-            style = MaterialTheme.typography.titleLarge,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
-        val meta = listOf(state.artist, rememberAppLabel(state.playerPackage))
-            .filter { it.isNotEmpty() }.joinToString(" · ")
-        if (meta.isNotEmpty()) {
-            Text(meta, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        if (state.lines.isNotEmpty()) {
-            Text(
-                lineAt(state, rememberLineIndex(state, offsetMs)).ifEmpty { "♪" },
-                style = MaterialTheme.typography.titleMedium,
-                color = MaterialTheme.colorScheme.primary,
-                // 行の長さでカードの高さが変わると、下のボタンが動いて押しにくい
-                minLines = 2,
-                maxLines = 2,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(vertical = 4.dp),
-            )
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (state.lyricsStatus == LyricsStatus.SEARCHING) {
-                CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+            Row(Modifier.padding(RowPadding), verticalAlignment = Alignment.CenterVertically) {
+                IconBubble(Icons.Outlined.MusicNote, MaterialTheme.colorScheme.onSurfaceVariant)
+                HSpace(16)
+                Text(
+                    stringResource(R.string.now_empty),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
-            Badge(
-                statusLabel(state.lyricsStatus),
-                container = if (state.lyricsStatus == LyricsStatus.NOT_FOUND || state.lyricsStatus == LyricsStatus.ERROR) MaterialTheme.colorScheme.errorContainer
-                else MaterialTheme.colorScheme.secondaryContainer,
-            )
-            if (state.source.isNotEmpty()) Badge(sourceLabel(state.source), MaterialTheme.colorScheme.surfaceVariant)
+            return@Group
         }
-        if (offsetMs != 0) {
-            Text(
-                stringResource(R.string.now_offset, stringResource(R.string.offset_value, formatOffset(offsetMs))),
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-        if (state.lyricsStatus == LyricsStatus.NOT_FOUND) {
-            Text(stringResource(R.string.now_not_found_hint), style = MaterialTheme.typography.bodyMedium)
-        }
-        if (state.lyricsStatus == LyricsStatus.ERROR) {
-            Text(stringResource(R.string.now_error_hint), style = MaterialTheme.typography.bodyMedium)
-        }
-        Spacer(Modifier.height(4.dp))
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                PlayerIcon(state.playerPackage)
+                HSpace(14)
+                Column {
+                    Text(
+                        state.title,
+                        style = MaterialTheme.typography.titleMedium,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    val meta = listOf(state.artist, rememberAppLabel(state.playerPackage))
+                        .filter { it.isNotEmpty() }.joinToString(" · ")
+                    if (meta.isNotEmpty()) {
+                        Text(
+                            meta,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+            if (state.lines.isNotEmpty()) CurrentLines(state, offsetMs)
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                itemVerticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (state.lyricsStatus == LyricsStatus.SEARCHING) {
+                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                }
+                val failed = state.lyricsStatus == LyricsStatus.NOT_FOUND || state.lyricsStatus == LyricsStatus.ERROR
+                Badge(
+                    statusLabel(state.lyricsStatus),
+                    if (failed) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                )
+                if (state.source.isNotEmpty()) Badge(sourceLabel(state.source), MaterialTheme.colorScheme.onSurfaceVariant)
+                if (offsetMs != 0) {
+                    Badge(
+                        stringResource(R.string.now_offset, stringResource(R.string.offset_value, formatOffset(offsetMs))),
+                        MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            if (state.lyricsStatus == LyricsStatus.NOT_FOUND) {
+                Text(stringResource(R.string.now_not_found_hint), style = MaterialTheme.typography.bodyMedium)
+            }
             if (state.lyricsStatus == LyricsStatus.ERROR) {
-                Button(onClick = { LyricBridgeState.hooks?.reloadLyrics() }) {
+                Text(stringResource(R.string.now_error_hint), style = MaterialTheme.typography.bodyMedium)
+                FilledTonalButton(onClick = { LyricBridgeState.hooks?.reloadLyrics() }) {
                     Text(stringResource(R.string.action_retry))
                 }
             }
-            Button(onClick = onSearch) { Text(stringResource(R.string.action_search_lyrics)) }
-            OutlinedButton(onClick = onTiming, enabled = state.lyricsStatus == LyricsStatus.FOUND) {
-                Text(stringResource(R.string.action_timing))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Button(onClick = onSearch, modifier = Modifier.weight(1f), contentPadding = ActionPadding) {
+                    ActionLabel(Icons.Filled.Search, stringResource(R.string.action_search_lyrics))
+                }
+                FilledTonalButton(
+                    onClick = onTiming,
+                    enabled = state.lyricsStatus == LyricsStatus.FOUND,
+                    modifier = Modifier.weight(1f),
+                    contentPadding = ActionPadding,
+                ) {
+                    ActionLabel(Icons.Outlined.Timer, stringResource(R.string.action_timing))
+                }
             }
         }
+    }
+}
+
+private val ActionPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
+
+@Composable
+private fun ActionLabel(icon: ImageVector, text: String) {
+    Icon(icon, contentDescription = null, modifier = Modifier.size(18.dp))
+    HSpace()
+    Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
+}
+
+/** 再生しているアプリのアイコン。読み込みは重いので裏で行い、読めるまでは音符を出す。 */
+@Composable
+private fun PlayerIcon(pkg: String) {
+    val ctx = LocalContext.current
+    val icon by produceState<ImageBitmap?>(null, pkg) {
+        value = withContext(Dispatchers.IO) { ctx.appIcon(pkg)?.toBitmap(132, 132)?.asImageBitmap() }
+    }
+    when (val i = icon) {
+        null -> IconBubble(Icons.Outlined.MusicNote)
+        else -> Image(i, contentDescription = null, modifier = Modifier.size(44.dp))
+    }
+}
+
+/** いまの行を大きく、次の行を薄く出す。 */
+@Composable
+private fun CurrentLines(state: ServiceState, offsetMs: Int) {
+    val i = rememberLineIndex(state, offsetMs)
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.1f), RoundedCornerShape(14.dp))
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            lineAt(state, i).ifEmpty { "♪" },
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.primary,
+            // 行の長さでカードの高さが変わると、下のボタンが動いて押しにくい
+            minLines = 2,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            lineAt(state, i + 1),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 

@@ -1,4 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="Theme.LyricBridge" parent="android:Theme.Material.NoActionBar" />
+    <!-- 既定の灰色のままだと、起動した瞬間だけ明るく見える -->
+    <style name="Theme.LyricBridge" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@android:color/black</item>
+    </style>
 </resources>
