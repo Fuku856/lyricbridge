@@ -6,7 +6,7 @@ package com.lyricbridge.app;
  * 位置を何度も伝えるとロック画面の歌詞パネルが消えるため（README 参照）、
  * 伝え直すのは本当にずれたときだけにする。時刻はすべて elapsedRealtime。
  */
-final class PlaybackClock {
+public final class PlaybackClock {
 
     /** これ未満のずれは無視する。 */
     static final long RESYNC_MS = 700;
@@ -58,7 +58,7 @@ final class PlaybackClock {
     }
 
     /** 次の行が始まるまでの待ち時間。次の行がなければ max。 */
-    static long untilNextLine(java.util.List<Lrc.Line> lines, int index, long pos, float speed, long max) {
+    public static long untilNextLine(java.util.List<Lrc.Line> lines, int index, long pos, float speed, long max) {
         if (lines == null || speed <= 0 || index + 1 >= lines.size()) {
             return max;
         }

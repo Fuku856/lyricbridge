@@ -38,6 +38,7 @@
     <string name="now_empty">Nothing is playing. Start a song in any player.</string>
     <string name="now_offset">Timing: %1$s</string>
     <string name="now_not_found_hint">Search manually, or add a folder of your own .lrc files in Settings.</string>
+    <string name="now_error_hint">Could not reach lrclib.net. It will be tried again in a moment.</string>
 
     <string name="how_title">How it works</string>
     <string name="how_body">LyricBridge reads the title and artist your player reports to the system, finds synced lyrics (your own .lrc files, then lrclib.net, or the player\'s own metadata) and shows them on the ColorOS lockscreen. No root required.</string>
@@ -68,6 +69,7 @@
     <string name="search_no_track">Start the song in your player first to use lyrics for it.</string>
     <string name="search_track_changed">The song changed. Now playing: %1$s</string>
     <string name="search_empty">Nothing found. Try a shorter query, or the title only.</string>
+    <string name="search_error">Could not reach lrclib.net. Check your connection.</string>
     <string name="search_no_preview">(no text)</string>
     <string name="search_unsynced_note">These lyrics have no timestamps, so they cannot be shown on the lockscreen.</string>
     <string name="search_applied">Lyrics set for this song</string>
@@ -139,6 +141,8 @@
     <string name="cd_back">Back</string>
     <string name="cd_done">Done</string>
     <string name="cd_todo">Not done</string>
-    <string name="cd_move_up">Move up</string>
-    <string name="cd_move_down">Move down</string>
+    <string name="cd_move_up">Move %1$s up</string>
+    <string name="cd_move_down">Move %1$s down</string>
+    <string name="cd_earlier">Lyrics %1$s seconds earlier</string>
+    <string name="cd_later">Lyrics %1$s seconds later</string>
 </resources>

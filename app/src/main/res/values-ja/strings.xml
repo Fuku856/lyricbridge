@@ -36,6 +36,7 @@
     <string name="now_empty">再生中の曲はありません。お使いのプレイヤーで曲を再生してください。</string>
     <string name="now_offset">タイミング: %1$s</string>
     <string name="now_not_found_hint">手動で検索するか、設定で手持ちの .lrc ファイルのフォルダを追加してください。</string>
+    <string name="now_error_hint">歌詞サーバーに接続できませんでした。しばらくすると自動で探し直します。</string>
 
     <string name="how_title">しくみ</string>
     <string name="how_body">プレイヤーがシステムに伝える曲名とアーティスト名から同期歌詞を探し（端末内の .lrc → lrclib.net、またはプレイヤー自身のメタデータ）、ColorOS のロック画面に表示します。root は不要です。</string>
@@ -66,6 +67,7 @@
     <string name="search_no_track">歌詞を設定するには、先にプレイヤーでその曲を再生してください。</string>
     <string name="search_track_changed">曲が変わりました。再生中: %1$s</string>
     <string name="search_empty">見つかりませんでした。短い語や曲名だけで試してください。</string>
+    <string name="search_error">歌詞サーバーに接続できませんでした。通信状態を確認してください。</string>
     <string name="search_no_preview">（本文なし）</string>
     <string name="search_unsynced_note">この歌詞には時刻がないため、ロック画面には表示できません。</string>
     <string name="search_applied">この曲の歌詞を設定しました</string>
@@ -137,6 +139,8 @@
     <string name="cd_back">戻る</string>
     <string name="cd_done">完了</string>
     <string name="cd_todo">未完了</string>
-    <string name="cd_move_up">上へ</string>
-    <string name="cd_move_down">下へ</string>
+    <string name="cd_move_up">%1$sを上へ</string>
+    <string name="cd_move_down">%1$sを下へ</string>
+    <string name="cd_earlier">歌詞を %1$s 秒早く</string>
+    <string name="cd_later">歌詞を %1$s 秒遅く</string>
 </resources>

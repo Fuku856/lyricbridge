@@ -617,7 +617,7 @@ public class MediaListener extends NotificationListenerService
         lines = parsed;
         lrcRaw = shifted;
         lyricsStatus = LyricsStatus.FOUND;
-        LyricBridgeState.setLyrics(LyricsStatus.FOUND, source);
+        LyricBridgeState.setLines(source, parsed, offset);
     }
 
     /** Вызывать под synchronized(this). */
@@ -754,6 +754,7 @@ public class MediaListener extends NotificationListenerService
             lastPushState = state;
             lastPushSpeed = speed;
             clock.sync(posMs, speed, now);
+            LyricBridgeState.setPlayback(posMs, now, speed);
         }
         long idle = idleSince < 0 ? 0 : now - idleSince;
         if (!Prefs.proxyEnabled(this)) {

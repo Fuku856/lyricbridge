@@ -20,6 +20,17 @@ enum class LyricsStatus {
     DISABLED,
 }
 
+/** 再生位置の基準。毎秒流す代わりに、ある時点の位置と速度だけを渡して画面側で計算する。 */
+data class PlaybackAnchor(
+    val positionMs: Long = 0L,
+    /** [positionMs] だった時刻（elapsedRealtime）。 */
+    val atMs: Long = 0L,
+    /** 停止中は 0。 */
+    val speed: Float = 0f,
+) {
+    fun positionAt(nowMs: Long): Long = positionMs + ((nowMs - atMs) * speed).toLong()
+}
+
 /** サービスから画面へ見せる状態。サービスと画面は同じプロセスで動く。 */
 data class ServiceState(
     val connected: Boolean = false,
@@ -32,6 +43,10 @@ data class ServiceState(
     val source: String = "",
     /** 曲のキャッシュ用 ID。タイミング補正の保存キーにも使う。 */
     val trackId: String = "",
+    /** 表示中の歌詞。[appliedOffsetMs] のタイミング補正を掛けたあとの時刻。 */
+    val lines: List<Lrc.Line> = emptyList(),
+    val appliedOffsetMs: Int = 0,
+    val playback: PlaybackAnchor = PlaybackAnchor(),
 ) {
     val hasTrack: Boolean get() = title.isNotEmpty()
 }
@@ -84,10 +99,27 @@ object LyricBridgeState {
             trackId = "",
             lyricsStatus = LyricsStatus.IDLE,
             source = "",
+            lines = emptyList(),
+            playback = PlaybackAnchor(),
         )
     }
 
     @JvmStatic
     fun setLyrics(status: LyricsStatus, source: String) =
-        _state.update { it.copy(lyricsStatus = status, source = source) }
+        _state.update { it.copy(lyricsStatus = status, source = source, lines = emptyList()) }
+
+    @JvmStatic
+    fun setLines(source: String, lines: List<Lrc.Line>, appliedOffsetMs: Int) =
+        _state.update {
+            it.copy(
+                lyricsStatus = LyricsStatus.FOUND,
+                source = source,
+                lines = lines,
+                appliedOffsetMs = appliedOffsetMs,
+            )
+        }
+
+    @JvmStatic
+    fun setPlayback(positionMs: Long, atMs: Long, speed: Float) =
+        _state.update { it.copy(playback = PlaybackAnchor(positionMs, atMs, speed)) }
 }
