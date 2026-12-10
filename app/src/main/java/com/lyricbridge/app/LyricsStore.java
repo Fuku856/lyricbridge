@@ -1,0 +1,193 @@
+package com.lyricbridge.app;
+
+import android.content.Context;
+import android.util.Log;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.nio.charset.StandardCharsets;
+
+/**
+ * 歌詞のディスク保存。
+ *
+ * - files/lyrics/        自動キャッシュ（id.lrc と取得元の id.src）。v0.5 と同じファイル名
+ * - files/lyrics_manual/ 手動で選んだ歌詞（id.lrc）と「歌詞なし」指定（id.none）。
+ *                        自動キャッシュを消しても残る
+ */
+public final class LyricsStore {
+
+    private static final String TAG = "LyricBridge";
+
+    /** 読み出し結果。disabled のときは raw が null。 */
+    public static final class Entry {
+        public final String raw;
+        public final String source;
+        public final boolean disabled;
+
+        Entry(String raw, String source, boolean disabled) {
+            this.raw = raw;
+            this.source = source;
+            this.disabled = disabled;
+        }
+    }
+
+    /** 件数とバイト数。 */
+    public static final class Stats {
+        public final int count;
+        public final long bytes;
+
+        Stats(int count, long bytes) {
+            this.count = count;
+            this.bytes = bytes;
+        }
+    }
+
+    private final File cacheDir;
+    private final File manualDir;
+
+    public LyricsStore(Context ctx) {
+        File base = ctx.getApplicationContext().getFilesDir();
+        cacheDir = new File(base, "lyrics");
+        manualDir = new File(base, "lyrics_manual");
+    }
+
+    /** 曲の ID。v0.5 のキャッシュファイル名と同じ式なので既存キャッシュをそのまま使える。 */
+    public static String trackId(String artist, String title, long durSec) {
+        String key = "v5|" + (artist == null ? "" : artist) + "|" + (title == null ? "" : title)
+                + "|" + durSec;
+        return Integer.toHexString(key.hashCode());
+    }
+
+    // ---- 手動指定 ----
+
+    public boolean hasManual(String id) {
+        return new File(manualDir, id + ".lrc").exists() || new File(manualDir, id + ".none").exists();
+    }
+
+    public Entry readManual(String id) {
+        if (new File(manualDir, id + ".none").exists()) {
+            return new Entry(null, LyricsSource.MANUAL, true);
+        }
+        String raw = read(new File(manualDir, id + ".lrc"));
+        return raw == null ? null : new Entry(raw, LyricsSource.MANUAL, false);
+    }
+
+    public void writeManual(String id, String raw) {
+        new File(manualDir, id + ".none").delete();
+        write(new File(manualDir, id + ".lrc"), raw);
+    }
+
+    public void markNoLyrics(String id) {
+        new File(manualDir, id + ".lrc").delete();
+        write(new File(manualDir, id + ".none"), "");
+    }
+
+    public void clearManual(String id) {
+        new File(manualDir, id + ".lrc").delete();
+        new File(manualDir, id + ".none").delete();
+    }
+
+    // ---- 自動キャッシュ ----
+
+    public Entry readCache(String id) {
+        String raw = read(new File(cacheDir, id + ".lrc"));
+        if (raw == null) {
+            return null;
+        }
+        String src = read(new File(cacheDir, id + ".src"));
+        return new Entry(raw, src == null ? LyricsSource.CACHE : src.trim(), false);
+    }
+
+    /** 1 曲分の自動キャッシュを消す（手動指定を解除して探し直すとき）。 */
+    public void clearCache(String id) {
+        new File(cacheDir, id + ".lrc").delete();
+        new File(cacheDir, id + ".src").delete();
+    }
+
+    public void writeCache(String id, String raw, String source) {
+        write(new File(cacheDir, id + ".lrc"), raw);
+        write(new File(cacheDir, id + ".src"), source);
+    }
+
+    // ---- 管理 ----
+
+    public Stats cacheStats() {
+        return stats(cacheDir, ".lrc");
+    }
+
+    public Stats manualStats() {
+        Stats a = stats(manualDir, ".lrc");
+        Stats b = stats(manualDir, ".none");
+        return new Stats(a.count + b.count, a.bytes + b.bytes);
+    }
+
+    public void clearAllCache() {
+        deleteChildren(cacheDir);
+    }
+
+    public void clearAllManual() {
+        deleteChildren(manualDir);
+    }
+
+    private static Stats stats(File dir, String suffix) {
+        File[] files = dir.listFiles();
+        int n = 0;
+        long bytes = 0;
+        if (files != null) {
+            for (File f : files) {
+                if (f.getName().endsWith(suffix)) {
+                    n++;
+                }
+                bytes += f.length();
+            }
+        }
+        return new Stats(n, suffix.equals(".none") ? 0 : bytes);
+    }
+
+    private static void deleteChildren(File dir) {
+        File[] files = dir.listFiles();
+        if (files != null) {
+            for (File f : files) {
+                f.delete();
+            }
+        }
+    }
+
+    private static String read(File f) {
+        try {
+            if (!f.exists()) {
+                return null;
+            }
+            byte[] b = new byte[(int) f.length()];
+            try (FileInputStream in = new FileInputStream(f)) {
+                int off = 0;
+                while (off < b.length) {
+                    int r = in.read(b, off, b.length - off);
+                    if (r < 0) {
+                        break;
+                    }
+                    off += r;
+                }
+            }
+            String s = new String(b, StandardCharsets.UTF_8);
+            return f.getName().endsWith(".none") || !s.trim().isEmpty() ? s : null;
+        } catch (Throwable t) {
+            return null;
+        }
+    }
+
+    private static void write(File f, String s) {
+        try {
+            File dir = f.getParentFile();
+            if (dir != null && !dir.exists()) {
+                dir.mkdirs();
+            }
+            try (FileOutputStream out = new FileOutputStream(f)) {
+                out.write((s == null ? "" : s).getBytes(StandardCharsets.UTF_8));
+            }
+        } catch (Throwable t) {
+            Log.w(TAG, "store write failed: " + f.getName(), t);
+        }
+    }
+}

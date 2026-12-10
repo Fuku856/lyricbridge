@@ -1,12 +1,20 @@
 # LyricBridge
 
-**Русская версия:** [README.md](README.md)
+**Русская версия:** [README.md](README.md) · **日本語:** [README.ja.md](README.ja.md)
 
 Shows **synced song lyrics on the lockscreen of devices running ColorOS 16/17** for any Android music player — Tidal, Spotify, Yandex Music, VK, Deezer, local players and everything else. No root required.
 
 Developed and tested on **OPPO Find X7 Ultra (PHY110)**, ColorOS 17 (Android 17), kernel 6.1.157.
 
-Author: **[@shadow1_bonnie](https://t.me/shadow1_bonnie)**
+Author: **[@shadow1_bonnie](https://t.me/shadow1_bonnie)** · Fork by **Fuku856**
+
+### What this fork adds
+
+- New Material 3 (Jetpack Compose) interface with Material You colors and dark theme.
+- Setup checklist with live status: notification access, notifications, service connection, battery and ColorOS auto-launch.
+- Manual lyrics search, "no lyrics for this song", and per-song / global timing adjustment.
+- Lyrics sources you can reorder and switch: your own `.lrc` files in a folder (UTF-8 or Shift_JIS) and lrclib.net.
+- Settings for which players get lyrics, storage management, localized notification (English, Japanese, Russian — follows the system / per-app language).
 
 ---
 
@@ -29,7 +37,9 @@ LyricBridge gets around this:
 | `MediaListener` | `NotificationListenerService`: watches sessions, fetches lyrics, publishes the proxy session and the notification |
 | `Lrc` | timestamped `.lrc` parser |
 | `LyricsApi` | lrclib client: exact lookup → field search → title search, with title and duration verification |
-| `MainActivity` | status, permissions, service rebind, Telegram button |
+| `LyricsRepository` | lookup order: your choice → cache → enabled sources (`LocalLrcProvider`, `LrclibProvider`) |
+| `LyricsStore` | lyrics cache and manual choices on disk |
+| `MainActivity` + `ui/` | Compose screens: setup, now playing, search, settings, about |
 
 Things discovered the hard way:
 
@@ -48,45 +58,51 @@ Things discovered the hard way:
 3. Allow **notifications**.
 4. Play a track in any player and lock the screen.
 
-If the lyrics do not appear, press **"Перепривязать службу"** (Rebind service). ColorOS does not rebind the listener by itself after a reinstall or reboot; the button either brings the service up or opens the right settings screen.
+The home screen shows a checklist of what is still missing. If the service is not connected, press **Reconnect**: ColorOS does not rebind the listener by itself after a reinstall or reboot, and if reconnecting fails the app tells you which switch to toggle.
+
+If the lyrics are wrong or missing, use **Search lyrics** on the home screen (or in the notification). If they are early or late, use **Timing**.
 
 ---
 
 ## Building
 
-The project builds **without Gradle**, using Android SDK tools directly.
-
-Requirements: Android SDK (build-tools 35, platform android-35), JDK.
+Requirements: Android SDK (platform 37), JDK 17+ (the one bundled with Android Studio works).
 
 ```powershell
-# build and install to a connected device
-powershell -ExecutionPolicy Bypass -File .\build_one.ps1
+# build (app/build/outputs/apk/debug/app-debug.apk)
+.\gradlew.bat assembleDebug
 
-# build only (produces LyricBridge.apk)
-powershell -ExecutionPolicy Bypass -File .\build.ps1
+# build and install to a connected device
+.\gradlew.bat installDebug
+
+# unit tests
+.\gradlew.bat testDebugUnitTest
 ```
 
-`build.ps1` runs: `aapt2 compile` → `aapt2 link` → `javac` → `d8` → pack `classes.dex` → `zipalign` → `apksigner`.
-
-A debug keystore is generated before signing (`debug.keystore`); it is not committed to the repository.
+The APK is signed with the local debug key, which differs from the upstream releases: uninstall the upstream app before installing this fork.
 
 ---
 
 ## Project layout
 
 ```
-AndroidManifest.xml
-src/com/lyricbridge/app/
-  MainActivity.java     UI, permissions, service rebind
-  MediaListener.java    core: sessions, lyrics, proxy session, notification
-  LyricsApi.java        lrclib + JSON parsing
-  Lrc.java              LRC parser
-res/values/strings.xml
-res/drawable/           icons
-build.ps1               build APK
-build_one.ps1           build + install to device
-make_icons.py           icon generation
-test/                   lyrics matching unit test
+app/src/main/
+  AndroidManifest.xml
+  java/com/lyricbridge/app/
+    MainActivity.kt        Compose host
+    ui/                    screens (Home, Search, Settings, About) and theme
+    LyricBridgeState.kt    state shared between the service and the screens
+    Prefs.kt               settings
+    MediaListener.java     core: sessions, lyrics, proxy session, notification
+    LyricsRepository.java  lookup order
+    LyricsStore.java       cache and manual choices
+    LocalLrcProvider.java  .lrc files from a chosen folder
+    LrclibProvider.java    lrclib.net
+    LyricsApi.java         lrclib client + JSON parsing
+    Lrc.java               LRC parser and time shift
+  res/                     strings (en, ja, ru), icons
+app/src/test/              unit tests
+make_icons.py              icon generation
 ```
 
 ---
@@ -107,4 +123,4 @@ The project does not modify players and does not bypass their protection: it rea
 
 ---
 
-Made by **[@shadow1_bonnie](https://t.me/shadow1_bonnie)** · LyricBridge v0.5 Beta
+Made by **[@shadow1_bonnie](https://t.me/shadow1_bonnie)** · fork by **Fuku856** · LyricBridge 0.6.0-fork · GPLv3

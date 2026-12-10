@@ -1,14 +1,20 @@
-# сборка
+# Gradle / IDE
+.gradle/
+.kotlin/
+/local.properties
+/.idea/
+*.iml
 build/
-testout/
+/captures/
 
-# артефакты
+# artifacts
 *.apk
 *.apk.idsig
+*.aab
 *.keystore
 *.jks
 
-# локальное (только в корне)
+# local only (repo root)
 /patch.py
 /ic_tidal.png
 /ic_all.png
