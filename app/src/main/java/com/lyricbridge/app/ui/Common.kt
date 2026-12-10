@@ -95,6 +95,7 @@ fun statusLabel(status: LyricsStatus): String = when (status) {
     LyricsStatus.SEARCHING -> stringResource(R.string.lyrics_searching)
     LyricsStatus.FOUND -> stringResource(R.string.lyrics_found)
     LyricsStatus.NOT_FOUND -> stringResource(R.string.lyrics_not_found)
+    LyricsStatus.ERROR -> stringResource(R.string.lyrics_error)
     LyricsStatus.DISABLED -> stringResource(R.string.lyrics_disabled)
 }
 

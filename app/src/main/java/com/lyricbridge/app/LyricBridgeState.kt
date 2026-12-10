@@ -13,6 +13,9 @@ enum class LyricsStatus {
     FOUND,
     NOT_FOUND,
 
+    /** 通信できず、あるかどうか分からない。しばらくして探し直す */
+    ERROR,
+
     /** ユーザーが「この曲は歌詞なし」に指定した */
     DISABLED,
 }

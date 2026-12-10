@@ -20,10 +20,10 @@ public class LyricsMatchTest {
 
     @Test
     public void titleMatchesIgnoresPunctuationAndCase() {
-        assertTrue(LyricsApi.titleMatches("Don't Stop Me Now", "dont stop me now"));
-        assertTrue(LyricsApi.titleMatches("Ustala (Remastered)", "Ustala"));
-        assertFalse(LyricsApi.titleMatches("", "Ustala"));
-        assertFalse(LyricsApi.titleMatches("Cherta", "Ustala"));
+        assertTrue(TrackNames.titleMatches("Don't Stop Me Now", "dont stop me now"));
+        assertTrue(TrackNames.titleMatches("Ustala (Remastered)", "Ustala"));
+        assertFalse(TrackNames.titleMatches("", "Ustala"));
+        assertFalse(TrackNames.titleMatches("Cherta", "Ustala"));
     }
 
     @Test

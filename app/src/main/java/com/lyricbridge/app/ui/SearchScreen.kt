@@ -101,7 +101,7 @@ fun SearchScreen(onBack: () -> Unit) {
         expanded = null
         result = SearchResult.Loading
         scope.launch {
-            val items = withContext(Dispatchers.IO) { repo.search(q) }
+            val items = withContext(Dispatchers.IO) { repo.search(q) }.items
             // 同期あり → 長さが近い順に並べる
             val want = (target?.durationMs ?: 0) / 1000
             result = SearchResult.Done(

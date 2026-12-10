@@ -7,6 +7,7 @@
     <string name="channel_desc">Current line of the playing track</string>
     <string name="notif_searching">Looking for lyrics…</string>
     <string name="notif_not_found">No lyrics found</string>
+    <string name="notif_error">Could not reach lrclib.net</string>
     <string name="notif_disabled">Lyrics turned off for this song</string>
     <string name="notif_no_player">No player found</string>
     <string name="notif_no_track">Nothing is playing</string>
@@ -45,6 +46,7 @@
     <string name="lyrics_searching">Searching</string>
     <string name="lyrics_found">Lyrics found</string>
     <string name="lyrics_not_found">Not found</string>
+    <string name="lyrics_error">Connection error</string>
     <string name="lyrics_disabled">Turned off</string>
 
     <string name="source_player">From player</string>

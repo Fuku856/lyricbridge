@@ -1,9 +1,10 @@
 package com.lyricbridge.app;
 
+import java.io.IOException;
 import java.util.List;
 
 /** lrclib.net（有志が投稿する公開データベース）。 */
-public final class LrclibProvider implements LyricsProvider {
+final class LrclibProvider implements LyricsProvider {
 
     @Override
     public String id() {
@@ -11,12 +12,12 @@ public final class LrclibProvider implements LyricsProvider {
     }
 
     @Override
-    public String fetch(String artist, String title, long durationSec) {
-        return LyricsApi.fetch(artist, title, durationSec);
+    public Lookup fetch(String artist, String title, long durationSec, FetchToken token) {
+        return LyricsApi.fetch(artist, title, durationSec, token);
     }
 
     @Override
-    public List<Candidate> search(String query) {
+    public List<Candidate> search(String query) throws IOException {
         return LyricsApi.search(query);
     }
 }

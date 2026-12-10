@@ -5,6 +5,7 @@
     <string name="channel_desc">再生中の曲の、いまの行</string>
     <string name="notif_searching">歌詞を探しています…</string>
     <string name="notif_not_found">歌詞が見つかりませんでした</string>
+    <string name="notif_error">歌詞サーバーに接続できませんでした</string>
     <string name="notif_disabled">この曲は歌詞なしに設定されています</string>
     <string name="notif_no_player">プレイヤーが見つかりません</string>
     <string name="notif_no_track">再生中の曲はありません</string>
@@ -43,6 +44,7 @@
     <string name="lyrics_searching">検索中</string>
     <string name="lyrics_found">歌詞あり</string>
     <string name="lyrics_not_found">見つかりません</string>
+    <string name="lyrics_error">通信エラー</string>
     <string name="lyrics_disabled">歌詞なしに設定</string>
 
     <string name="source_player">プレイヤー</string>

@@ -1,6 +1,7 @@
 package com.lyricbridge.app;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
@@ -17,6 +18,7 @@ import java.util.zip.GZIPInputStream;
  *   2. /api/search?track_name=&artist_name= - мягкий поиск по полям
  *   3. /api/search?q=<исполнитель> <название> - свободный поиск
  *   4. /api/search?q=<название> - только название
+ * Для шагов 2-4 берём название без пометок (feat., Remastered) и первого исполнителя.
  *
  * Из результатов выбирается тот, у которого есть syncedLyrics и длительность
  * ближе всего к реальной - иначе можно подставить текст другого трека.
@@ -29,56 +31,87 @@ public final class LyricsApi {
     private LyricsApi() {
     }
 
-    public static String fetch(String artist, String title, long durationSec) {
+    /** HTTP の応答。 */
+    static final class Reply {
+        final int code;
+        final String body;
+
+        Reply(int code, String body) {
+            this.code = code;
+            this.body = body;
+        }
+    }
+
+    /** 通信部分。テストでは差し替える。 */
+    interface Http {
+        Reply get(String url) throws IOException;
+    }
+
+    static Lookup fetch(String artist, String title, long durationSec, FetchToken token) {
+        return fetch(LyricsApi::request, artist, title, durationSec, token);
+    }
+
+    static Lookup fetch(Http http, String artist, String title, long durationSec, FetchToken token) {
         if (title == null || title.trim().isEmpty()) {
-            return null;
+            return Lookup.NOT_FOUND;
         }
         String a = artist == null ? "" : artist.trim();
         String t = title.trim();
+        String a1 = TrackNames.primaryArtist(a);
+        String t1 = TrackNames.cleanTitle(t);
 
-        // 1. точное совпадение
-        StringBuilder exact = new StringBuilder("https://lrclib.net/api/get?track_name=").append(enc(t));
-        if (!a.isEmpty()) {
-            exact.append("&artist_name=").append(enc(a));
-        }
-        if (durationSec > 0) {
-            exact.append("&duration=").append(durationSec);
-        }
-        String body = get(exact.toString());
-        if (body != null) {
-            String synced = jsonString(body, "syncedLyrics");
-            if (synced != null && !synced.trim().isEmpty()) {
-                return synced;
+        try {
+            // 1. точное совпадение
+            StringBuilder exact = new StringBuilder("https://lrclib.net/api/get?track_name=").append(enc(t));
+            if (!a.isEmpty()) {
+                exact.append("&artist_name=").append(enc(a));
             }
-        }
-
-        // 2. поиск по полям
-        String byFields = pickBest(
-                get("https://lrclib.net/api/search?track_name=" + enc(t)
-                        + (a.isEmpty() ? "" : "&artist_name=" + enc(a))), t, a, durationSec);
-        if (byFields != null) {
-            return byFields;
-        }
-
-        // 3. свободный поиск по исполнителю и названию
-        if (!a.isEmpty()) {
-            String q1 = pickBest(
-                    get("https://lrclib.net/api/search?q=" + enc(a + " " + t)), t, a, durationSec);
-            if (q1 != null) {
-                return q1;
+            if (durationSec > 0) {
+                exact.append("&duration=").append(durationSec);
             }
-        }
+            String body = get(http, exact.toString());
+            if (body != null) {
+                String synced = jsonString(body, "syncedLyrics");
+                if (synced != null && !synced.trim().isEmpty()) {
+                    return Lookup.of(synced);
+                }
+                if (jsonTrue(body, "instrumental")) {
+                    return Lookup.NOT_FOUND; // 歌のない曲。ほかを探しても無い
+                }
+            }
 
-        // 4. только название
-        return pickBest(get("https://lrclib.net/api/search?q=" + enc(t)), t, a, durationSec);
+            List<String> searches = new ArrayList<>();
+            // 2. поиск по полям
+            searches.add("https://lrclib.net/api/search?track_name=" + enc(t1)
+                    + (a1.isEmpty() ? "" : "&artist_name=" + enc(a1)));
+            // 3. свободный поиск по исполнителю и названию
+            if (!a1.isEmpty()) {
+                searches.add("https://lrclib.net/api/search?q=" + enc(a1 + " " + t1));
+            }
+            // 4. только название
+            searches.add("https://lrclib.net/api/search?q=" + enc(t1));
+            for (String url : searches) {
+                if (token.isCancelled()) {
+                    return Lookup.ERROR;
+                }
+                String best = pickBest(get(http, url), t, a, durationSec);
+                if (best != null) {
+                    return Lookup.of(best);
+                }
+            }
+            return Lookup.NOT_FOUND;
+        } catch (IOException e) {
+            // つながらないときに残りも試すと、タイムアウトを待つだけになる
+            return Lookup.ERROR;
+        }
     }
 
     /** Ручной поиск: все варианты из lrclib по свободному запросу. */
-    public static List<Candidate> search(String query) {
+    public static List<Candidate> search(String query) throws IOException {
         if (query == null || query.trim().isEmpty()) {
             return new ArrayList<>();
         }
-        return parseCandidates(get("https://lrclib.net/api/search?q=" + enc(query.trim())));
+        return parseCandidates(get(LyricsApi::request, "https://lrclib.net/api/search?q=" + enc(query.trim())));
     }
 
     static List<Candidate> parseCandidates(String body) {
@@ -104,36 +137,39 @@ public final class LyricsApi {
         }
     }
 
-    private static String get(String spec) {
-        HttpURLConnection c = null;
-        try {
-            c = (HttpURLConnection) new URL(spec).openConnection();
-            c.setConnectTimeout(TIMEOUT_MS);
-            c.setReadTimeout(TIMEOUT_MS);
-            c.setRequestProperty("User-Agent", UA);
-            c.setRequestProperty("Accept", "application/json");
-            int code = c.getResponseCode();
-            if (code < 200 || code >= 300) {
-                return null;
-            }
-            InputStream in = c.getInputStream();
-            if ("gzip".equalsIgnoreCase(c.getContentEncoding())) {
-                in = new GZIPInputStream(in);
-            }
+    /** @return 本文。見つからない（400 / 404）なら null。それ以外の失敗は IOException */
+    private static String get(Http http, String url) throws IOException {
+        Reply r = http.get(url);
+        if (r.code >= 200 && r.code < 300) {
+            return r.body;
+        }
+        if (r.code == 400 || r.code == 404) {
+            return null;
+        }
+        throw new IOException("HTTP " + r.code);
+    }
+
+    /** 応答を最後まで読んで閉じ、disconnect はしない。次のリクエストで同じ接続を使い回せる。 */
+    private static Reply request(String spec) throws IOException {
+        HttpURLConnection c = (HttpURLConnection) new URL(spec).openConnection();
+        c.setConnectTimeout(TIMEOUT_MS);
+        c.setReadTimeout(TIMEOUT_MS);
+        c.setRequestProperty("User-Agent", UA);
+        c.setRequestProperty("Accept", "application/json");
+        int code = c.getResponseCode();
+        InputStream raw = code < 400 ? c.getInputStream() : c.getErrorStream();
+        if (raw == null) {
+            return new Reply(code, "");
+        }
+        try (InputStream in = "gzip".equalsIgnoreCase(c.getContentEncoding())
+                ? new GZIPInputStream(raw) : raw) {
             ByteArrayOutputStream bos = new ByteArrayOutputStream();
             byte[] buf = new byte[8192];
             int n;
             while ((n = in.read(buf)) > 0) {
                 bos.write(buf, 0, n);
             }
-            in.close();
-            return new String(bos.toByteArray(), "UTF-8");
-        } catch (Exception e) {
-            return null;
-        } finally {
-            if (c != null) {
-                c.disconnect();
-            }
+            return new Reply(code, new String(bos.toByteArray(), "UTF-8"));
         }
     }
 
@@ -177,34 +213,6 @@ public final class LyricsApi {
         return out;
     }
 
-    /** Приводит строку к сравнимому виду: только буквы и цифры в нижнем регистре. */
-    static String norm(String s) {
-        if (s == null) {
-            return "";
-        }
-        String low = s.toLowerCase();
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < low.length(); i++) {
-            char c = low.charAt(i);
-            if (Character.isLetterOrDigit(c)) {
-                sb.append(c);
-            }
-        }
-        return sb.toString();
-    }
-
-    static boolean titleMatches(String a, String b) {
-        String x = norm(a);
-        String y = norm(b);
-        if (x.isEmpty() || y.isEmpty()) {
-            return false;
-        }
-        if (x.equals(y)) {
-            return true;
-        }
-        return x.length() >= 4 && y.length() >= 4 && (x.contains(y) || y.contains(x));
-    }
-
     /**
      * Выбирает текст только у ТОЙ ЖЕ песни.
      *
@@ -226,9 +234,9 @@ public final class LyricsApi {
             String artistName = jsonString(o, "artistName");
             double dur = jsonNumber(o, "duration");
 
-            boolean sameTitle = titleMatches(trackName, wantTitle);
+            boolean sameTitle = TrackNames.titleMatches(trackName, wantTitle);
             boolean sameArtist = wantArtist != null && !wantArtist.isEmpty()
-                    && titleMatches(artistName, wantArtist);
+                    && TrackNames.artistMatches(artistName, wantArtist);
             boolean sameLen = wantSec > 0 && dur > 0 && Math.abs(Math.round(dur) - wantSec) <= 5;
 
             // Строгое совпадение по трём параметрам: название + исполнитель +
@@ -249,6 +257,10 @@ public final class LyricsApi {
             }
         }
         return best;
+    }
+
+    static boolean jsonTrue(String json, String key) {
+        return java.util.regex.Pattern.compile("\"" + key + "\"\\s*:\\s*true\\b").matcher(json).find();
     }
 
     static double jsonNumber(String json, String key) {
