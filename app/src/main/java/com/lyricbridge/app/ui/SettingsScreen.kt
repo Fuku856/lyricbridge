@@ -321,7 +321,8 @@ private fun CacheSection() {
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = { confirm = ClearTarget.Cache }, enabled = (cache?.count ?: 0) > 0) {
+            // 0 曲でも「見つからなかった」の記録は残っているので、消せるようにしておく
+            TextButton(onClick = { confirm = ClearTarget.Cache }, enabled = cache != null) {
                 Text(stringResource(R.string.action_delete))
             }
         }

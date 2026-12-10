@@ -128,13 +128,15 @@ public class MediaListener extends NotificationListenerService
     private final Runnable ticker = new Runnable() {
         @Override
         public void run() {
+            // 先に消す。refresh の間に別スレッドの wake() が入れた予約まで消すと、
+            // 見つかった歌詞が次の tick まで出ない
+            handler.removeCallbacks(this);
             try {
                 refresh();
             } catch (Throwable t) {
                 Log.w(TAG, "ticker", t);
                 nextTick = MAX_TICK_MS;
             }
-            handler.removeCallbacks(this);
             if (nextTick >= 0) {
                 handler.postDelayed(this, nextTick);
             }
@@ -209,18 +211,20 @@ public class MediaListener extends NotificationListenerService
     private final Runnable reapplyOffsetNow = new Runnable() {
         @Override
         public void run() {
-            synchronized (MediaListener.this) {
-                String raw = baseRaw;
-                if (raw == null) {
-                    return;
+            safely("reapplyOffset", () -> {
+                synchronized (MediaListener.this) {
+                    String raw = baseRaw;
+                    if (raw == null) {
+                        return;
+                    }
+                    applyLyrics(raw, LyricBridgeState.current().getSource(), baseNeedsHeader);
+                    lastIndex = Integer.MIN_VALUE;
+                    lastMetaSig = "";
+                    jumpGen++;
+                    forcePush = true;
                 }
-                applyLyrics(raw, LyricBridgeState.current().getSource(), baseNeedsHeader);
-                lastIndex = Integer.MIN_VALUE;
-                lastMetaSig = "";
-                jumpGen++;
-                forcePush = true;
-            }
-            wake();
+                wake();
+            });
         }
     };
 
@@ -514,24 +518,28 @@ public class MediaListener extends NotificationListenerService
         if (!newTrack) {
             return;
         }
-        trackKey = key;
-        title = t;
-        artist = a;
-        // Смена трека: заставляем заново опубликовать PlaybackState,
-        // иначе прогресс и строка текста остаются от предыдущего трека.
-        lastPushState = -1;
-        // Сбрасываем часы: иначе детектор скачка позиции
-        // примет смену трека за перезапуск и погасит панель текста.
-        clock.reset();
-        trackSince = SystemClock.elapsedRealtime();
-        seekPos = -1;
-        durMs = durLocal;
         long durSec = durLocal > 0 ? durLocal / 1000L : 0L;
-        trackId = LyricsStore.trackId(a, t, durSec);
-        lines = null;
-        lrcRaw = null;
-        baseRaw = null;
-        lastIndex = Integer.MIN_VALUE;
+        // 前の曲の検索が終わっていると、消したあとに古い歌詞を書き込まれる。取り消しとまとめて行う
+        synchronized (this) {
+            cancelFetch();
+            trackKey = key;
+            title = t;
+            artist = a;
+            // Смена трека: заставляем заново опубликовать PlaybackState,
+            // иначе прогресс и строка текста остаются от предыдущего трека.
+            lastPushState = -1;
+            // Сбрасываем часы: иначе детектор скачка позиции
+            // примет смену трека за перезапуск и погасит панель текста.
+            clock.reset();
+            trackSince = SystemClock.elapsedRealtime();
+            seekPos = -1;
+            durMs = durLocal;
+            trackId = LyricsStore.trackId(a, t, durSec);
+            lines = null;
+            lrcRaw = null;
+            baseRaw = null;
+            lastIndex = Integer.MIN_VALUE;
+        }
         String pkg = controller != null ? controller.getPackageName() : "";
         LyricBridgeState.setTrack(pkg, t, a, durLocal, trackId);
 
@@ -593,12 +601,7 @@ public class MediaListener extends NotificationListenerService
                     r = repo.resolve(fa, ft, fsec, token);
                 } catch (Throwable t) {
                     Log.w(TAG, "resolve", t);
-                    synchronized (MediaListener.this) {
-                        if (myGen == fetchGen) {
-                            clearLyrics(LyricsStatus.ERROR, "");
-                        }
-                    }
-                    return;
+                    r = LyricsRepository.Result.FAILED;
                 }
                 synchronized (MediaListener.this) {
                     if (myGen != fetchGen) {
@@ -1369,6 +1372,7 @@ public class MediaListener extends NotificationListenerService
         synchronized (this) {
             cancelFetch();
         }
+        LyricBridgeState.clearTrack(); // 残すと、画面の歌詞だけが進み続ける
         fetcher.shutdown();
         releaseProxy();
         cancelNotification();
