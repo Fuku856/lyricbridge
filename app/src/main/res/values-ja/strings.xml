@@ -106,7 +106,7 @@
     <string name="about_version">バージョン %1$s</string>
     <string name="about_tagline">どのプレイヤーでも、ColorOS のロック画面に同期歌詞を。</string>
     <string name="about_credits">クレジット</string>
-    <string name="about_original">オリジナル: @shadow1_bonnie（ShadowBonn21）</string>
+    <string name="about_original">オリジナル: ShadowBonn21</string>
     <string name="about_fork">このフォーク（Fuku856）では、新しい画面・手動検索・タイミング調整・端末内 .lrc を追加しています。</string>
     <string name="about_data">歌詞データ</string>
     <string name="about_lrclib">オンラインの歌詞は、利用者がつくる公開データベース lrclib.net のものです。</string>

@@ -1,7 +1,6 @@
 package com.lyricbridge.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
@@ -24,7 +23,6 @@ import com.lyricbridge.app.R
 
 private const val FORK_REPO = "https://github.com/Fuku856/lyricbridge"
 private const val UPSTREAM_REPO = "https://github.com/ShadowBonn21/lyricbridge"
-private const val UPSTREAM_TELEGRAM = "https://t.me/shadow1_bonnie"
 private const val LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
 private const val LRCLIB_URL = "https://lrclib.net"
 
@@ -62,10 +60,7 @@ fun AboutScreen(onBack: () -> Unit) {
             item {
                 SectionCard(stringResource(R.string.about_credits)) {
                     Text(stringResource(R.string.about_original), style = MaterialTheme.typography.bodyMedium)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(onClick = { ctx.openUrl(UPSTREAM_TELEGRAM) }) { Text("Telegram") }
-                        OutlinedButton(onClick = { ctx.openUrl(UPSTREAM_REPO) }) { Text("GitHub") }
-                    }
+                    OutlinedButton(onClick = { ctx.openUrl(UPSTREAM_REPO) }) { Text("GitHub") }
                     Text(stringResource(R.string.about_fork), style = MaterialTheme.typography.bodyMedium)
                     OutlinedButton(onClick = { ctx.openUrl(FORK_REPO) }) { Text("GitHub") }
                 }

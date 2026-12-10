@@ -106,7 +106,7 @@
     <string name="about_version">Версия %1$s</string>
     <string name="about_tagline">Синхронизированный текст на экране блокировки ColorOS для любого плеера.</string>
     <string name="about_credits">Авторы</string>
-    <string name="about_original">Оригинальное приложение — @shadow1_bonnie (ShadowBonn21).</string>
+    <string name="about_original">Оригинал: ShadowBonn21</string>
     <string name="about_fork">Этот форк от Fuku856 добавляет новый интерфейс, ручной поиск, сдвиг текста и локальные .lrc.</string>
     <string name="about_data">Тексты</string>
     <string name="about_lrclib">Тексты из сети берутся из lrclib.net — открытой базы, которую пополняют пользователи.</string>

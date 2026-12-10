@@ -108,7 +108,7 @@
     <string name="about_version">Version %1$s</string>
     <string name="about_tagline">Synced lyrics on the ColorOS lockscreen for any player.</string>
     <string name="about_credits">Credits</string>
-    <string name="about_original">Original app by @shadow1_bonnie (ShadowBonn21).</string>
+    <string name="about_original">Original app by ShadowBonn21.</string>
     <string name="about_fork">This fork by Fuku856 adds a new interface, manual search, timing, and local .lrc files.</string>
     <string name="about_data">Lyrics data</string>
     <string name="about_lrclib">Online lyrics come from lrclib.net, an open database built by its users.</string>
