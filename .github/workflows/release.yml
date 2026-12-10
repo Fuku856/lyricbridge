@@ -1,9 +1,16 @@
 name: Build Release APK
 
-# GitHub 上でリリースを公開（publish）したときに、署名済み APK をビルドして添付する
+# GitHub 上でリリースを公開（publish）したときに、署名済み APK をビルドして添付する。
+# 失敗したときは、タグを指定して手動で実行すれば、公開済みのリリースに添付し直せる。
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "APK を添付する公開済みリリースのタグ（例: v0.6.0-fork）"
+        required: true
+        type: string
 
 permissions:
   contents: write # リリースへのアセットのアップロードに必要
@@ -13,17 +20,18 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       # リリースのタグが指すコミットをビルドする（ブランチの最新を使うと、タグ付け後の変更が混ざるため）
+      # このリポジトリは SHA-256 形式なので、対応している v7 以降の checkout が必要（v4 は取得に失敗する）
       - name: Checkout
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
-          ref: refs/tags/${{ github.event.release.tag_name }}
+          ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
           fetch-depth: 0
 
       # main に入っているコミットにだけタグを打つ運用なので、違うブランチのコミットなら中止する
       - name: Verify tag is on main
         env:
           BRANCH: main
-          TAG_NAME: ${{ github.event.release.tag_name }}
+          TAG_NAME: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
           if ! git merge-base --is-ancestor HEAD "origin/$BRANCH"; then
             echo "::error::タグ $TAG_NAME のコミットが $BRANCH ブランチに含まれていません。$BRANCH 上のコミットにタグを打ち直してください。"
@@ -59,7 +67,7 @@ jobs:
       - name: Resolve version
         id: ver
         env:
-          TAG_NAME: ${{ github.event.release.tag_name }}
+          TAG_NAME: ${{ github.event.release.tag_name || inputs.tag }}
           RUN_NUMBER: ${{ github.run_number }}
         run: |
           echo "tag=$TAG_NAME" >> "$GITHUB_OUTPUT"
