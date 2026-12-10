@@ -1,0 +1,138 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- 通知 -->
+    <string name="channel_name">歌詞</string>
+    <string name="channel_desc">再生中の曲の、いまの行</string>
+    <string name="notif_searching">歌詞を探しています…</string>
+    <string name="notif_not_found">歌詞が見つかりませんでした</string>
+    <string name="notif_disabled">この曲は歌詞なしに設定されています</string>
+    <string name="notif_no_player">プレイヤーが見つかりません</string>
+    <string name="notif_no_track">再生中の曲はありません</string>
+    <string name="notif_action_search">歌詞を検索</string>
+
+    <!-- ホーム -->
+    <string name="not_coloros">この端末は ColorOS（OPPO / OnePlus / realme）ではないようです。ロック画面の歌詞は ColorOS 16/17 でのみ動作します。</string>
+    <string name="status_ready">準備完了</string>
+    <string name="status_ready_hint">曲を再生して画面をロックしてください。</string>
+    <string name="status_pending">残り %1$d 件の設定</string>
+    <string name="status_pending_hint">下のセットアップを済ませてください。</string>
+
+    <string name="setup_title">セットアップ</string>
+    <string name="setup_access_title">通知へのアクセス</string>
+    <string name="setup_access_desc">プレイヤーが何を再生しているかを読むために使います。開いた一覧で LyricBridge をオンにしてください。</string>
+    <string name="setup_notif_title">通知の許可</string>
+    <string name="setup_notif_desc">歌詞の通知とロック画面の歌詞を出すために必要です。</string>
+    <string name="setup_service_title">サービスの接続</string>
+    <string name="setup_service_desc">アクセスはオンですが、システムがまだサービスを起動していません（ColorOS ではアップデートや再起動のあとによく起きます）。</string>
+    <string name="setup_service_waiting">再接続しています…</string>
+    <string name="setup_service_failed">自動では再接続できませんでした。設定を開いて LyricBridge を一度オフにしてからオンに戻し、この画面に戻ってください。</string>
+    <string name="setup_battery_title">バッテリーの制限なし</string>
+    <string name="setup_battery_desc">システムが LyricBridge をバックグラウンドで止めないようにします。</string>
+    <string name="setup_autostart_title">自動起動（ColorOS）</string>
+    <string name="setup_autostart_desc">LyricBridge の自動起動とバックグラウンド動作を許可してください。アプリからは確認できないので、済んだら「完了にする」を押してください。</string>
+
+    <string name="now_title">再生中</string>
+    <string name="now_empty">再生中の曲はありません。お使いのプレイヤーで曲を再生してください。</string>
+    <string name="now_offset">タイミング: %1$s</string>
+    <string name="now_not_found_hint">手動で検索するか、設定で手持ちの .lrc ファイルのフォルダを追加してください。</string>
+
+    <string name="how_title">しくみ</string>
+    <string name="how_body">プレイヤーがシステムに伝える曲名とアーティスト名から同期歌詞を探し（端末内の .lrc → lrclib.net、またはプレイヤー自身のメタデータ）、ColorOS のロック画面に表示します。root は不要です。</string>
+
+    <string name="lyrics_idle">プレイヤーなし</string>
+    <string name="lyrics_searching">検索中</string>
+    <string name="lyrics_found">歌詞あり</string>
+    <string name="lyrics_not_found">見つかりません</string>
+    <string name="lyrics_disabled">歌詞なしに設定</string>
+
+    <string name="source_player">プレイヤー</string>
+    <string name="source_lrclib">lrclib.net</string>
+    <string name="source_local">端末内</string>
+    <string name="source_manual">手動で選択</string>
+    <string name="source_cache">保存済み</string>
+
+    <!-- タイミング -->
+    <string name="offset_value">%1$s 秒</string>
+    <string name="timing_title">タイミング調整</string>
+    <string name="timing_desc">＋で歌詞を遅く、−で早く表示します。この曲に保存されます。</string>
+    <string name="timing_global_note">全曲共通の %1$s も加わります（設定で変更）。</string>
+
+    <!-- 検索 -->
+    <string name="search_title">歌詞を検索</string>
+    <string name="search_hint">アーティスト名と曲名</string>
+    <string name="search_for">再生中の曲</string>
+    <string name="search_no_track">歌詞を設定するには、先にプレイヤーでその曲を再生してください。</string>
+    <string name="search_empty">見つかりませんでした。短い語や曲名だけで試してください。</string>
+    <string name="search_no_preview">（本文なし）</string>
+    <string name="search_unsynced_note">この歌詞には時刻がないため、ロック画面には表示できません。</string>
+    <string name="search_applied">この曲の歌詞を設定しました</string>
+    <string name="search_marked_none">この曲を歌詞なしにしました</string>
+    <string name="search_reverted">自動検索に戻しました</string>
+    <string name="badge_synced">同期あり</string>
+    <string name="badge_unsynced">同期なし</string>
+
+    <!-- 設定 -->
+    <string name="settings_title">設定</string>
+    <string name="sources_title">歌詞ソース</string>
+    <string name="sources_desc">上から順に探します。手動で選んだ歌詞とプレイヤーが渡す歌詞は常に優先されます。</string>
+    <string name="source_local_desc">指定したフォルダの .lrc ファイル</string>
+    <string name="source_lrclib_desc">有志がつくる公開データベース</string>
+    <string name="local_no_folder">フォルダが選ばれていません。</string>
+    <string name="local_folder">%1$s · %2$d ファイル</string>
+    <string name="local_scanning">%1$s · 読み込み中…</string>
+    <string name="timing_global_title">全曲のタイミング</string>
+    <string name="timing_global_desc">この端末でいつも歌詞が早い・遅いときに使います。曲ごとの調整に足されます。</string>
+    <string name="apps_title">対象アプリ</string>
+    <string name="apps_desc">歌詞を出したくないアプリ（動画・ポッドキャストなど）をオフにします。</string>
+    <string name="apps_empty">アプリは何かを再生するとここに表示されます。</string>
+    <string name="cache_title">保存データ</string>
+    <string name="cache_auto">保存済みの歌詞: %1$d 曲（%2$s）</string>
+    <string name="cache_manual">手動で選んだ歌詞: %1$d 曲</string>
+    <string name="cache_confirm_title">削除しますか？</string>
+    <string name="cache_confirm_auto">保存済みの歌詞は、次に再生したときに取り直します。手動で選んだ歌詞は残ります。</string>
+    <string name="cache_confirm_manual">手動で選んだ歌詞と「歌詞なし」の指定が消え、自動検索に戻ります。元に戻せません。</string>
+    <string name="advanced_title">詳細</string>
+    <string name="proxy_title">歌詞をメディアセッションとして公開</string>
+    <string name="proxy_desc">ColorOS に歌詞を表示させるための仕組みです。デバッグ用。</string>
+    <string name="proxy_off_warning">オフの間はロック画面に歌詞が出ません。</string>
+
+    <!-- 情報 -->
+    <string name="about_title">このアプリについて</string>
+    <string name="about_version">バージョン %1$s</string>
+    <string name="about_tagline">どのプレイヤーでも、ColorOS のロック画面に同期歌詞を。</string>
+    <string name="about_credits">クレジット</string>
+    <string name="about_original">オリジナル: @shadow1_bonnie（ShadowBonn21）</string>
+    <string name="about_fork">このフォーク（Fuku856）では、新しい画面・手動検索・タイミング調整・端末内 .lrc を追加しています。</string>
+    <string name="about_data">歌詞データ</string>
+    <string name="about_lrclib">オンラインの歌詞は、利用者がつくる公開データベース lrclib.net のものです。</string>
+    <string name="about_license">ライセンス</string>
+    <string name="about_license_body">GNU General Public License v3.0。ソースコードは GitHub で公開しています。</string>
+
+    <!-- 操作 -->
+    <string name="action_open_settings">設定を開く</string>
+    <string name="action_allow">許可する</string>
+    <string name="action_reconnect">再接続</string>
+    <string name="action_retry">もう一度</string>
+    <string name="action_mark_done">完了にする</string>
+    <string name="action_undo">取り消す</string>
+    <string name="action_search">検索</string>
+    <string name="action_search_lyrics">歌詞を検索</string>
+    <string name="action_timing">タイミング</string>
+    <string name="action_reset">リセット</string>
+    <string name="action_use_lyrics">この歌詞を使う</string>
+    <string name="action_mark_no_lyrics">この曲は歌詞なし</string>
+    <string name="action_revert_auto">自動に戻す</string>
+    <string name="action_choose_folder">フォルダを選ぶ</string>
+    <string name="action_change_folder">フォルダを変更</string>
+    <string name="action_rescan">再読み込み</string>
+    <string name="action_remove">解除</string>
+    <string name="action_delete">削除</string>
+    <string name="action_cancel">キャンセル</string>
+
+    <!-- アクセシビリティ -->
+    <string name="cd_back">戻る</string>
+    <string name="cd_done">完了</string>
+    <string name="cd_todo">未完了</string>
+    <string name="cd_move_up">上へ</string>
+    <string name="cd_move_down">下へ</string>
+</resources>

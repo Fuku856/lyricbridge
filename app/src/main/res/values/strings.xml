@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name" translatable="false">LyricBridge</string>
+
+    <!-- Notification -->
+    <string name="channel_name">Song lyrics</string>
+    <string name="channel_desc">Current line of the playing track</string>
+    <string name="notif_searching">Looking for lyrics…</string>
+    <string name="notif_not_found">No lyrics found</string>
+    <string name="notif_disabled">Lyrics turned off for this song</string>
+    <string name="notif_no_player">No player found</string>
+    <string name="notif_no_track">Nothing is playing</string>
+    <string name="notif_action_search">Search lyrics</string>
+
+    <!-- Home -->
+    <string name="not_coloros">This device does not look like ColorOS (OPPO / OnePlus / realme). Lockscreen lyrics only work on ColorOS 16/17.</string>
+    <string name="status_ready">Ready</string>
+    <string name="status_ready_hint">Play a song and lock the screen.</string>
+    <string name="status_pending">Steps left: %1$d</string>
+    <string name="status_pending_hint">Finish the setup below.</string>
+
+    <string name="setup_title">Setup</string>
+    <string name="setup_access_title">Notification access</string>
+    <string name="setup_access_desc">Lets LyricBridge read what your player is playing. Turn on LyricBridge in the list that opens.</string>
+    <string name="setup_notif_title">Notifications</string>
+    <string name="setup_notif_desc">Needed to show the lyrics notification and the lockscreen lyrics.</string>
+    <string name="setup_service_title">Service connected</string>
+    <string name="setup_service_desc">Access is on, but the system has not started the service yet (common on ColorOS after an update or reboot).</string>
+    <string name="setup_service_waiting">Reconnecting…</string>
+    <string name="setup_service_failed">Could not reconnect automatically. Open the settings, turn LyricBridge off and on again, then come back.</string>
+    <string name="setup_battery_title">Unrestricted battery</string>
+    <string name="setup_battery_desc">Stops the system from closing LyricBridge in the background.</string>
+    <string name="setup_autostart_title">Auto-launch (ColorOS)</string>
+    <string name="setup_autostart_desc">Allow LyricBridge to launch automatically and run in the background. The app cannot check this, so mark it done yourself.</string>
+
+    <string name="now_title">Now playing</string>
+    <string name="now_empty">Nothing is playing. Start a song in any player.</string>
+    <string name="now_offset">Timing: %1$s</string>
+    <string name="now_not_found_hint">Search manually, or add a folder of your own .lrc files in Settings.</string>
+
+    <string name="how_title">How it works</string>
+    <string name="how_body">LyricBridge reads the title and artist your player reports to the system, finds synced lyrics (your own .lrc files, then lrclib.net, or the player\'s own metadata) and shows them on the ColorOS lockscreen. No root required.</string>
+
+    <string name="lyrics_idle">No player</string>
+    <string name="lyrics_searching">Searching</string>
+    <string name="lyrics_found">Lyrics found</string>
+    <string name="lyrics_not_found">Not found</string>
+    <string name="lyrics_disabled">Turned off</string>
+
+    <string name="source_player">From player</string>
+    <string name="source_lrclib">lrclib.net</string>
+    <string name="source_local">On this device</string>
+    <string name="source_manual">Chosen by you</string>
+    <string name="source_cache">Saved</string>
+
+    <!-- Timing -->
+    <string name="offset_value">%1$s s</string>
+    <string name="timing_title">Timing</string>
+    <string name="timing_desc">+ shows the lyrics later, − shows them earlier. Saved for this song.</string>
+    <string name="timing_global_note">All songs are also shifted by %1$s (Settings).</string>
+
+    <!-- Search -->
+    <string name="search_title">Search lyrics</string>
+    <string name="search_hint">Artist and title</string>
+    <string name="search_for">Playing now</string>
+    <string name="search_no_track">Start the song in your player first to use lyrics for it.</string>
+    <string name="search_empty">Nothing found. Try a shorter query, or the title only.</string>
+    <string name="search_no_preview">(no text)</string>
+    <string name="search_unsynced_note">These lyrics have no timestamps, so they cannot be shown on the lockscreen.</string>
+    <string name="search_applied">Lyrics set for this song</string>
+    <string name="search_marked_none">Lyrics turned off for this song</string>
+    <string name="search_reverted">Back to automatic search</string>
+    <string name="badge_synced">Synced</string>
+    <string name="badge_unsynced">Not synced</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="sources_title">Lyrics sources</string>
+    <string name="sources_desc">Checked from top to bottom. Lyrics you chose by hand and lyrics sent by the player always come first.</string>
+    <string name="source_local_desc">.lrc files in a folder you choose</string>
+    <string name="source_lrclib_desc">Open, community-made database</string>
+    <string name="local_no_folder">No folder chosen.</string>
+    <string name="local_folder">%1$s · files: %2$d</string>
+    <string name="local_scanning">%1$s · scanning…</string>
+    <string name="timing_global_title">Timing for all songs</string>
+    <string name="timing_global_desc">Use this if lyrics are always early or late on your device. Added to each song\'s own timing.</string>
+    <string name="apps_title">Players</string>
+    <string name="apps_desc">Turn off apps whose audio should not get lyrics (videos, podcasts…).</string>
+    <string name="apps_empty">Players appear here after they play something.</string>
+    <string name="cache_title">Storage</string>
+    <string name="cache_auto">Saved lyrics: %1$d (%2$s)</string>
+    <string name="cache_manual">Chosen by you: %1$d</string>
+    <string name="cache_confirm_title">Delete?</string>
+    <string name="cache_confirm_auto">Saved lyrics will be downloaded again when the songs play. Lyrics you chose by hand are kept.</string>
+    <string name="cache_confirm_manual">Lyrics you chose by hand and songs you turned off will go back to automatic search. This cannot be undone.</string>
+    <string name="advanced_title">Advanced</string>
+    <string name="proxy_title">Publish lyrics as a media session</string>
+    <string name="proxy_desc">This is what makes ColorOS show the lyrics. For debugging only.</string>
+    <string name="proxy_off_warning">While this is off, no lyrics appear on the lockscreen.</string>
+
+    <!-- About -->
+    <string name="about_title">About</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_tagline">Synced lyrics on the ColorOS lockscreen for any player.</string>
+    <string name="about_credits">Credits</string>
+    <string name="about_original">Original app by @shadow1_bonnie (ShadowBonn21).</string>
+    <string name="about_fork">This fork by Fuku856 adds a new interface, manual search, timing, and local .lrc files.</string>
+    <string name="about_data">Lyrics data</string>
+    <string name="about_lrclib">Online lyrics come from lrclib.net, an open database built by its users.</string>
+    <string name="about_license">License</string>
+    <string name="about_license_body">GNU General Public License v3.0. The source code is available on GitHub.</string>
+
+    <!-- Actions -->
+    <string name="action_open_settings">Open settings</string>
+    <string name="action_allow">Allow</string>
+    <string name="action_reconnect">Reconnect</string>
+    <string name="action_retry">Try again</string>
+    <string name="action_mark_done">Mark as done</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_search">Search</string>
+    <string name="action_search_lyrics">Search lyrics</string>
+    <string name="action_timing">Timing</string>
+    <string name="action_reset">Reset</string>
+    <string name="action_use_lyrics">Use these lyrics</string>
+    <string name="action_mark_no_lyrics">No lyrics for this song</string>
+    <string name="action_revert_auto">Back to automatic</string>
+    <string name="action_choose_folder">Choose folder</string>
+    <string name="action_change_folder">Change folder</string>
+    <string name="action_rescan">Rescan</string>
+    <string name="action_remove">Remove</string>
+    <string name="action_delete">Delete</string>
+    <string name="action_cancel">Cancel</string>
+
+    <!-- Accessibility -->
+    <string name="cd_back">Back</string>
+    <string name="cd_done">Done</string>
+    <string name="cd_todo">Not done</string>
+    <string name="cd_move_up">Move up</string>
+    <string name="cd_move_down">Move down</string>
+</resources>

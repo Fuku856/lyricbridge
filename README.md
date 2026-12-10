@@ -1,12 +1,20 @@
 # LyricBridge
 
-**English version:** [README.en.md](README.en.md)
+**English version:** [README.en.md](README.en.md) · **日本語:** [README.ja.md](README.ja.md)
 
 Показывает синхронизированный текст песни **на экране блокировки устройств с ColorOS 16/17** для любого Android-плеера — Tidal, Spotify, Yandex Music, VK, Deezer, локальных и любых других. Не требует root.
 
 Разработано и протестировано на **OPPO Find X7 Ultra (PHY110)**, ColorOS 17 (Android 17), ядро 6.1.157.
 
-Автор: **[@shadow1_bonnie](https://t.me/shadow1_bonnie)**
+Автор: **[@shadow1_bonnie](https://t.me/shadow1_bonnie)** · Форк: **Fuku856**
+
+### Что добавляет этот форк
+
+- Новый интерфейс на Material 3 (Jetpack Compose), цвета Material You и тёмная тема.
+- Пошаговая настройка с живым статусом: доступ к уведомлениям, уведомления, подключение службы, батарея и автозапуск ColorOS.
+- Ручной поиск текста, «без текста для этой песни», сдвиг текста для песни и для всех песен.
+- Источники текста с порядком и переключателями: свои `.lrc` в папке (UTF-8 или Shift_JIS) и lrclib.net.
+- Выбор плееров, управление хранилищем, уведомление на языке системы (английский, японский, русский).
 
 ---
 
@@ -29,7 +37,9 @@ LyricBridge обходит это так:
 | `MediaListener` | `NotificationListenerService`: следит за сессиями, тянет текст, публикует прокси-сессию и уведомление |
 | `Lrc` | парсер `.lrc` с таймкодами |
 | `LyricsApi` | клиент lrclib: точный запрос → поиск по полям → поиск по названию, с проверкой совпадения названия и длительности |
-| `MainActivity` | статус, разрешения, перепривязка службы, кнопка Telegram |
+| `LyricsRepository` | порядок поиска: ручной выбор → кэш → включённые источники (`LocalLrcProvider`, `LrclibProvider`) |
+| `LyricsStore` | кэш и ручной выбор на диске |
+| `MainActivity` + `ui/` | экраны на Compose: настройка, сейчас играет, поиск, настройки, о приложении |
 
 Особенности, найденные опытным путём:
 
@@ -48,45 +58,51 @@ LyricBridge обходит это так:
 3. Разрешите **уведомления**.
 4. Включите трек в любом плеере и заблокируйте экран.
 
-Если текст не появляется — нажмите **«Перепривязать службу»**. ColorOS не перепривязывает слушатель после переустановки/перезагрузки сам; кнопка либо поднимет службу, либо откроет нужный экран настроек.
+На главном экране видно, какие шаги ещё не сделаны. Если служба не подключена — нажмите **«Переподключить»**: ColorOS не перепривязывает слушатель после переустановки/перезагрузки сам, а если не выйдет, приложение подскажет, какой переключатель нажать.
+
+Если текст неверный или не найден — **«Найти текст»** на главном экране или в уведомлении. Если спешит или отстаёт — **«Сдвиг»**.
 
 ---
 
 ## Сборка
 
-Проект собирается **без Gradle** — напрямую инструментами Android SDK.
-
-Требуется: Android SDK (build-tools 35, platform android-35), JDK.
+Требуется: Android SDK (platform 37), JDK 17+ (подойдёт встроенный в Android Studio).
 
 ```powershell
-# одна сборка + заливка на устройство
-powershell -ExecutionPolicy Bypass -File .\build_one.ps1
+# сборка (app/build/outputs/apk/debug/app-debug.apk)
+.\gradlew.bat assembleDebug
 
-# только сборка (на выходе LyricBridge.apk)
-powershell -ExecutionPolicy Bypass -File .\build.ps1
+# сборка + установка на устройство
+.\gradlew.bat installDebug
+
+# юнит-тесты
+.\gradlew.bat testDebugUnitTest
 ```
 
-`build.ps1` делает: `aapt2 compile` → `aapt2 link` → `javac` → `d8` → упаковка `classes.dex` → `zipalign` → `apksigner`.
-
-Перед сборкой создаётся debug-keystore (`debug.keystore`), в репозиторий он не входит.
+APK подписывается локальным debug-ключом, не таким, как у релизов оригинала: перед установкой форка удалите оригинальное приложение.
 
 ---
 
 ## Структура
 
 ```
-AndroidManifest.xml
-src/com/lyricbridge/app/
-  MainActivity.java     интерфейс, разрешения, перепривязка
-  MediaListener.java    ядро: сессии, текст, прокси-сессия, уведомление
-  LyricsApi.java        lrclib + разбор JSON
-  Lrc.java              парсер LRC
-res/values/strings.xml
-res/drawable/           иконки
-build.ps1               сборка APK
-build_one.ps1           сборка + установка на устройство
-make_icons.py           генерация иконок
-test/                   юнит-тест матчинга текстов
+app/src/main/
+  AndroidManifest.xml
+  java/com/lyricbridge/app/
+    MainActivity.kt        хост Compose
+    ui/                    экраны (Home, Search, Settings, About) и тема
+    LyricBridgeState.kt    общее состояние службы и экранов
+    Prefs.kt               настройки
+    MediaListener.java     ядро: сессии, текст, прокси-сессия, уведомление
+    LyricsRepository.java  порядок поиска
+    LyricsStore.java       кэш и ручной выбор
+    LocalLrcProvider.java  .lrc из выбранной папки
+    LrclibProvider.java    lrclib.net
+    LyricsApi.java         клиент lrclib + разбор JSON
+    Lrc.java               парсер LRC и сдвиг времени
+  res/                     строки (en, ja, ru), иконки
+app/src/test/              юнит-тесты
+make_icons.py              генерация иконок
 ```
 
 ---
@@ -107,4 +123,4 @@ test/                   юнит-тест матчинга текстов
 
 ---
 
-Сделано **[@shadow1_bonnie](https://t.me/shadow1_bonnie)** · LyricBridge v0.5 Beta
+Сделано **[@shadow1_bonnie](https://t.me/shadow1_bonnie)** · форк **Fuku856** · LyricBridge 0.6.0-fork · GPLv3
