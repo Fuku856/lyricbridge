@@ -59,13 +59,14 @@ import com.lyricbridge.app.LyricsStore
 import com.lyricbridge.app.R
 import com.lyricbridge.app.ServiceState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private sealed interface SearchResult {
     data object Idle : SearchResult
     data object Loading : SearchResult
-    data class Done(val items: List<Candidate>) : SearchResult
+    data class Done(val items: List<Candidate>, val failed: Boolean) : SearchResult
 }
 
 /** 歌詞を設定する相手の曲。検索中に次の曲へ進んでも変わらない。 */
@@ -93,6 +94,7 @@ fun SearchScreen(onBack: () -> Unit) {
     var query by rememberSaveable { mutableStateOf(target?.query.orEmpty()) }
     var result by remember { mutableStateOf<SearchResult>(SearchResult.Idle) }
     var expanded by remember { mutableStateOf<Int?>(null) }
+    var job by remember { mutableStateOf<Job?>(null) }
 
     fun runSearch() {
         val q = query.trim()
@@ -100,15 +102,18 @@ fun SearchScreen(onBack: () -> Unit) {
         focus.clearFocus()
         expanded = null
         result = SearchResult.Loading
-        scope.launch {
-            val items = withContext(Dispatchers.IO) { repo.search(q) }.items
+        // 前の検索が遅れて終わっても、新しい結果を上書きさせない
+        job?.cancel()
+        job = scope.launch {
+            val found = withContext(Dispatchers.IO) { repo.search(q) }
             // 同期あり → 長さが近い順に並べる
             val want = (target?.durationMs ?: 0) / 1000
             result = SearchResult.Done(
-                items.sortedWith(
+                found.items.sortedWith(
                     compareByDescending<Candidate> { it.isSynced }
                         .thenBy { if (want > 0 && it.durationSec > 0) kotlin.math.abs(it.durationSec - want) else Long.MAX_VALUE },
                 ),
+                found.failed,
             )
         }
     }
@@ -186,7 +191,9 @@ fun SearchScreen(onBack: () -> Unit) {
                     }
                 }
                 is SearchResult.Done -> {
-                    if (r.items.isEmpty()) {
+                    if (r.failed) {
+                        item { SearchFailed(onRetry = ::runSearch) }
+                    } else if (r.items.isEmpty()) {
                         item {
                             Text(
                                 stringResource(R.string.search_empty),
@@ -213,6 +220,17 @@ fun SearchScreen(onBack: () -> Unit) {
                     }
                 }
             }
+        }
+    }
+}
+
+/** 通信できなかったとき。「見つからない」とは分けて伝える。 */
+@Composable
+private fun SearchFailed(onRetry: () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.search_error), style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
         }
     }
 }

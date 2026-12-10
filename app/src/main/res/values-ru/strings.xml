@@ -36,6 +36,7 @@
     <string name="now_empty">Ничего не играет. Включите трек в любом плеере.</string>
     <string name="now_offset">Сдвиг: %1$s</string>
     <string name="now_not_found_hint">Найдите текст вручную или добавьте папку со своими .lrc в настройках.</string>
+    <string name="now_error_hint">Не удалось связаться с lrclib.net. Скоро будет ещё одна попытка.</string>
 
     <string name="how_title">Как это работает</string>
     <string name="how_body">LyricBridge берёт исполнителя и название, которые плеер сообщает системе, находит синхронизированный текст (ваши .lrc, затем lrclib.net или метаданные самого плеера) и показывает его на экране блокировки ColorOS. Root не нужен.</string>
@@ -66,6 +67,7 @@
     <string name="search_no_track">Сначала включите эту песню в плеере.</string>
     <string name="search_track_changed">Трек сменился. Сейчас играет: %1$s</string>
     <string name="search_empty">Ничего не найдено. Попробуйте короче или только название.</string>
+    <string name="search_error">Не удалось связаться с lrclib.net. Проверьте подключение.</string>
     <string name="search_no_preview">(нет текста)</string>
     <string name="search_unsynced_note">В этом тексте нет таймкодов, поэтому его нельзя показать на экране блокировки.</string>
     <string name="search_applied">Текст для песни выбран</string>
@@ -137,6 +139,8 @@
     <string name="cd_back">Назад</string>
     <string name="cd_done">Готово</string>
     <string name="cd_todo">Не готово</string>
-    <string name="cd_move_up">Выше</string>
-    <string name="cd_move_down">Ниже</string>
+    <string name="cd_move_up">%1$s: выше</string>
+    <string name="cd_move_down">%1$s: ниже</string>
+    <string name="cd_earlier">Текст раньше на %1$s с</string>
+    <string name="cd_later">Текст позже на %1$s с</string>
 </resources>

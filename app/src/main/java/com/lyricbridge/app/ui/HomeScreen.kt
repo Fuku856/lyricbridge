@@ -13,6 +13,7 @@ import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
@@ -28,6 +29,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.Circle
@@ -50,14 +53,18 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -150,15 +157,23 @@ fun HomeScreen(onNavigate: (Screen) -> Unit) {
             if (!isColorOs) {
                 item { NotColorOsCard() }
             }
-            item { StatusHeader(setup, state) }
-            item { SetupCard(setup, state, onChanged = { setup = readSetup(ctx) }) }
-            item {
+            val nowPlaying: @Composable () -> Unit = {
                 NowPlayingCard(
                     state = state,
                     offsetMs = offsetMs,
                     onSearch = { onNavigate(Screen.Search) },
                     onTiming = { showOffset = true },
                 )
+            }
+            val reload = { setup = readSetup(ctx) }
+            // セットアップが済んだら、毎日見る「再生中」を上に出す
+            if (pendingCount(setup, state.connected) == 0) {
+                item { nowPlaying() }
+                item { ReadyCard(setup, state, onChanged = reload) }
+            } else {
+                item { StatusHeader(setup, state) }
+                item { SectionCard(stringResource(R.string.setup_title)) { SetupItems(setup, state, reload) } }
+                item { nowPlaying() }
             }
             item {
                 SectionCard(stringResource(R.string.how_title)) {
@@ -169,7 +184,7 @@ fun HomeScreen(onNavigate: (Screen) -> Unit) {
     }
 
     if (showOffset && state.trackId.isNotEmpty()) {
-        OffsetSheet(trackId = state.trackId, onDismiss = { showOffset = false })
+        OffsetSheet(state, onDismiss = { showOffset = false })
     }
 }
 
@@ -190,40 +205,59 @@ private fun NotColorOsCard() {
 
 @Composable
 private fun StatusHeader(setup: Setup, state: ServiceState) {
-    val pending = pendingCount(setup, state.connected)
-    val ready = pending == 0
-    Card(
-        colors = CardDefaults.cardColors(
-            containerColor = if (ready) MaterialTheme.colorScheme.primaryContainer
-            else MaterialTheme.colorScheme.tertiaryContainer,
-        ),
-    ) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
         Row(Modifier.fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
-            Icon(
-                if (ready) Icons.Filled.CheckCircle else Icons.Filled.Warning,
-                contentDescription = null,
-                modifier = Modifier.size(36.dp),
-            )
+            Icon(Icons.Filled.Warning, contentDescription = null, modifier = Modifier.size(36.dp))
             HSpace(16)
             Column {
                 Text(
-                    if (ready) stringResource(R.string.status_ready)
-                    else stringResource(R.string.status_pending, pending),
+                    stringResource(R.string.status_pending, pendingCount(setup, state.connected)),
                     style = MaterialTheme.typography.titleLarge,
                     fontWeight = FontWeight.SemiBold,
                 )
+                Text(stringResource(R.string.status_pending_hint), style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+/** 準備ができたあとの 1 行。押すとセットアップの項目を開ける。 */
+@Composable
+private fun ReadyCard(setup: Setup, state: ServiceState, onChanged: () -> Unit) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+        Row(
+            Modifier
+                .fillMaxWidth()
+                .clickable(onClickLabel = stringResource(R.string.setup_title)) { open = !open }
+                .padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(Icons.Filled.CheckCircle, contentDescription = null)
+            HSpace(12)
+            Column(Modifier.weight(1f)) {
                 Text(
-                    if (ready) stringResource(R.string.status_ready_hint)
-                    else stringResource(R.string.status_pending_hint),
-                    style = MaterialTheme.typography.bodyMedium,
+                    stringResource(R.string.status_ready),
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
                 )
+                Text(stringResource(R.string.status_ready_hint), style = MaterialTheme.typography.bodyMedium)
+            }
+            Icon(
+                if (open) Icons.Filled.KeyboardArrowUp else Icons.Filled.KeyboardArrowDown,
+                contentDescription = null,
+            )
+        }
+        if (open) {
+            Column(Modifier.padding(start = 16.dp, end = 16.dp, bottom = 16.dp)) {
+                SetupItems(setup, state, onChanged)
             }
         }
     }
 }
 
 @Composable
-private fun SetupCard(setup: Setup, state: ServiceState, onChanged: () -> Unit) {
+private fun SetupItems(setup: Setup, state: ServiceState, onChanged: () -> Unit) {
     val ctx = LocalContext.current
     val activity = ctx as? Activity
     var rebind by remember { mutableStateOf(RebindPhase.Idle) }
@@ -256,80 +290,78 @@ private fun SetupCard(setup: Setup, state: ServiceState, onChanged: () -> Unit) 
             ctx.startSafely(Intent(Settings.ACTION_SETTINGS))
     }
 
-    SectionCard(stringResource(R.string.setup_title)) {
+    SetupItem(
+        done = setup.listenerAccess,
+        title = stringResource(R.string.setup_access_title),
+        desc = stringResource(R.string.setup_access_desc),
+    ) {
+        Button(onClick = { openListenerSettings() }) { Text(stringResource(R.string.action_open_settings)) }
+    }
+    SetupItem(
+        done = setup.notifPermission,
+        title = stringResource(R.string.setup_notif_title),
+        desc = stringResource(R.string.setup_notif_desc),
+    ) {
+        Button(onClick = {
+            if (Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }) { Text(stringResource(R.string.action_allow)) }
+    }
+    if (setup.listenerAccess) {
         SetupItem(
-            done = setup.listenerAccess,
-            title = stringResource(R.string.setup_access_title),
-            desc = stringResource(R.string.setup_access_desc),
+            done = state.connected,
+            title = stringResource(R.string.setup_service_title),
+            desc = when (rebind) {
+                RebindPhase.Failed -> stringResource(R.string.setup_service_failed)
+                else -> stringResource(R.string.setup_service_desc)
+            },
         ) {
-            Button(onClick = { openListenerSettings() }) { Text(stringResource(R.string.action_open_settings)) }
-        }
-        SetupItem(
-            done = setup.notifPermission,
-            title = stringResource(R.string.setup_notif_title),
-            desc = stringResource(R.string.setup_notif_desc),
-        ) {
-            Button(onClick = {
-                if (Build.VERSION.SDK_INT >= 33) notifLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-            }) { Text(stringResource(R.string.action_allow)) }
-        }
-        if (setup.listenerAccess) {
-            SetupItem(
-                done = state.connected,
-                title = stringResource(R.string.setup_service_title),
-                desc = when (rebind) {
-                    RebindPhase.Failed -> stringResource(R.string.setup_service_failed)
-                    else -> stringResource(R.string.setup_service_desc)
-                },
-            ) {
-                when (rebind) {
-                    RebindPhase.Waiting -> Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
-                        HSpace()
-                        Text(stringResource(R.string.setup_service_waiting))
+            when (rebind) {
+                RebindPhase.Waiting -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp)
+                    HSpace()
+                    Text(stringResource(R.string.setup_service_waiting))
+                }
+                RebindPhase.Failed -> Row {
+                    Button(onClick = { openListenerSettings() }) {
+                        Text(stringResource(R.string.action_open_settings))
                     }
-                    RebindPhase.Failed -> Row {
-                        Button(onClick = { openListenerSettings() }) {
-                            Text(stringResource(R.string.action_open_settings))
-                        }
-                        HSpace()
-                        OutlinedButton(onClick = { rebind = RebindPhase.Waiting }) {
-                            Text(stringResource(R.string.action_retry))
-                        }
+                    HSpace()
+                    OutlinedButton(onClick = { rebind = RebindPhase.Waiting }) {
+                        Text(stringResource(R.string.action_retry))
                     }
-                    RebindPhase.Idle -> Button(onClick = { rebind = RebindPhase.Waiting }) {
-                        Text(stringResource(R.string.action_reconnect))
-                    }
+                }
+                RebindPhase.Idle -> Button(onClick = { rebind = RebindPhase.Waiting }) {
+                    Text(stringResource(R.string.action_reconnect))
                 }
             }
         }
-        SetupItem(
-            done = setup.batteryOk,
-            title = stringResource(R.string.setup_battery_title),
-            desc = stringResource(R.string.setup_battery_desc),
-        ) {
-            Button(onClick = {
-                @Suppress("BatteryLife")
-                val direct = Intent(
-                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-                    Uri.parse("package:" + ctx.packageName),
-                )
-                ctx.startSafely(direct) || ctx.startSafely(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-            }) { Text(stringResource(R.string.action_allow)) }
-        }
-        SetupItem(
-            done = setup.autostartDone,
-            title = stringResource(R.string.setup_autostart_title),
-            desc = stringResource(R.string.setup_autostart_desc),
-            onUndo = { Prefs.setAutostartConfirmed(ctx, false); onChanged() },
-        ) {
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Button(onClick = { openAutostartSettings(ctx) }) {
-                    Text(stringResource(R.string.action_open_settings))
-                }
-                OutlinedButton(onClick = { Prefs.setAutostartConfirmed(ctx, true); onChanged() }) {
-                    Text(stringResource(R.string.action_mark_done))
-                }
+    }
+    SetupItem(
+        done = setup.batteryOk,
+        title = stringResource(R.string.setup_battery_title),
+        desc = stringResource(R.string.setup_battery_desc),
+    ) {
+        Button(onClick = {
+            @Suppress("BatteryLife")
+            val direct = Intent(
+                Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                Uri.parse("package:" + ctx.packageName),
+            )
+            ctx.startSafely(direct) || ctx.startSafely(Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
+        }) { Text(stringResource(R.string.action_allow)) }
+    }
+    SetupItem(
+        done = setup.autostartDone,
+        title = stringResource(R.string.setup_autostart_title),
+        desc = stringResource(R.string.setup_autostart_desc),
+        onUndo = { Prefs.setAutostartConfirmed(ctx, false); onChanged() },
+    ) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Button(onClick = { openAutostartSettings(ctx) }) {
+                Text(stringResource(R.string.action_open_settings))
+            }
+            OutlinedButton(onClick = { Prefs.setAutostartConfirmed(ctx, true); onChanged() }) {
+                Text(stringResource(R.string.action_mark_done))
             }
         }
     }
@@ -385,7 +417,6 @@ private fun SetupItem(
 
 @Composable
 private fun NowPlayingCard(state: ServiceState, offsetMs: Int, onSearch: () -> Unit, onTiming: () -> Unit) {
-    val ctx = LocalContext.current
     SectionCard(stringResource(R.string.now_title)) {
         if (!state.hasTrack) {
             Text(
@@ -401,12 +432,22 @@ private fun NowPlayingCard(state: ServiceState, offsetMs: Int, onSearch: () -> U
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
         )
-        val meta = listOfNotNull(
-            state.artist.takeIf { it.isNotEmpty() },
-            state.playerPackage.takeIf { it.isNotEmpty() }?.let { ctx.appLabel(it) },
-        ).joinToString(" · ")
+        val meta = listOf(state.artist, rememberAppLabel(state.playerPackage))
+            .filter { it.isNotEmpty() }.joinToString(" · ")
         if (meta.isNotEmpty()) {
             Text(meta, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (state.lines.isNotEmpty()) {
+            Text(
+                lineAt(state, rememberLineIndex(state, offsetMs)).ifEmpty { "♪" },
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.primary,
+                // 行の長さでカードの高さが変わると、下のボタンが動いて押しにくい
+                minLines = 2,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.padding(vertical = 4.dp),
+            )
         }
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (state.lyricsStatus == LyricsStatus.SEARCHING) {
@@ -414,7 +455,7 @@ private fun NowPlayingCard(state: ServiceState, offsetMs: Int, onSearch: () -> U
             }
             Badge(
                 statusLabel(state.lyricsStatus),
-                container = if (state.lyricsStatus == LyricsStatus.NOT_FOUND) MaterialTheme.colorScheme.errorContainer
+                container = if (state.lyricsStatus == LyricsStatus.NOT_FOUND || state.lyricsStatus == LyricsStatus.ERROR) MaterialTheme.colorScheme.errorContainer
                 else MaterialTheme.colorScheme.secondaryContainer,
             )
             if (state.source.isNotEmpty()) Badge(sourceLabel(state.source), MaterialTheme.colorScheme.surfaceVariant)
@@ -428,8 +469,16 @@ private fun NowPlayingCard(state: ServiceState, offsetMs: Int, onSearch: () -> U
         if (state.lyricsStatus == LyricsStatus.NOT_FOUND) {
             Text(stringResource(R.string.now_not_found_hint), style = MaterialTheme.typography.bodyMedium)
         }
+        if (state.lyricsStatus == LyricsStatus.ERROR) {
+            Text(stringResource(R.string.now_error_hint), style = MaterialTheme.typography.bodyMedium)
+        }
         Spacer(Modifier.height(4.dp))
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (state.lyricsStatus == LyricsStatus.ERROR) {
+                Button(onClick = { LyricBridgeState.hooks?.reloadLyrics() }) {
+                    Text(stringResource(R.string.action_retry))
+                }
+            }
             Button(onClick = onSearch) { Text(stringResource(R.string.action_search_lyrics)) }
             OutlinedButton(onClick = onTiming, enabled = state.lyricsStatus == LyricsStatus.FOUND) {
                 Text(stringResource(R.string.action_timing))
@@ -438,10 +487,38 @@ private fun NowPlayingCard(state: ServiceState, offsetMs: Int, onSearch: () -> U
     }
 }
 
+private fun lineAt(state: ServiceState, index: Int): String = state.lines.getOrNull(index)?.text.orEmpty()
+
+/** 前・いま・次の行。聞きながらタイミングを合わせるための見本。 */
+@Composable
+private fun LinePreview(state: ServiceState, offsetMs: Int) {
+    val i = rememberLineIndex(state, offsetMs)
+    val faded = MaterialTheme.colorScheme.onSurfaceVariant
+    Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally) {
+        PreviewLine(lineAt(state, i - 1), MaterialTheme.typography.bodyMedium, faded)
+        PreviewLine(lineAt(state, i).ifEmpty { "♪" }, MaterialTheme.typography.titleLarge, MaterialTheme.colorScheme.primary)
+        PreviewLine(lineAt(state, i + 1), MaterialTheme.typography.bodyMedium, faded)
+    }
+}
+
+@Composable
+private fun PreviewLine(text: String, style: TextStyle, color: Color) {
+    Text(
+        text,
+        style = style,
+        color = color,
+        textAlign = TextAlign.Center,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(vertical = 4.dp),
+    )
+}
+
 /** 曲ごとのタイミング補正。変えるとすぐロック画面に反映する（連打はサービス側でまとめる）。 */
 @Composable
-private fun OffsetSheet(trackId: String, onDismiss: () -> Unit) {
+private fun OffsetSheet(state: ServiceState, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
+    val trackId = state.trackId
     var value by remember(trackId) { mutableIntStateOf(Prefs.trackOffsetMs(ctx, trackId)) }
     val global = Prefs.globalOffsetMs(ctx)
     val set: (Int) -> Unit = { v ->
@@ -455,6 +532,8 @@ private fun OffsetSheet(trackId: String, onDismiss: () -> Unit) {
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(stringResource(R.string.timing_title), style = MaterialTheme.typography.titleLarge)
+            Text(state.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            LinePreview(state, global + value)
             Text(stringResource(R.string.timing_desc), style = MaterialTheme.typography.bodyMedium)
             OffsetStepper(value, set)
             if (global != 0) {
