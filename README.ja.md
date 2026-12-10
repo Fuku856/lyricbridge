@@ -4,7 +4,7 @@
 
 **ColorOS 16/17 のロック画面に、どのプレイヤーでも同期歌詞を表示する**アプリです。Tidal、Spotify、Deezer、ローカルプレイヤーなど、Android のメディアセッションを出すアプリが対象です。root は不要です。
 
-オリジナル: **[@shadow1_bonnie](https://t.me/shadow1_bonnie)**（[ShadowBonn21/lyricbridge](https://github.com/ShadowBonn21/lyricbridge)）· フォーク: **Fuku856**
+オリジナル: **[ShadowBonn21](https://github.com/ShadowBonn21/lyricbridge)** · フォーク: **Fuku856**
 
 ---
 

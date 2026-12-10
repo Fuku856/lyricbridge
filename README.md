@@ -6,7 +6,7 @@ Shows **synced song lyrics on the lockscreen of devices running ColorOS 16/17** 
 
 Developed and tested on **OPPO Find X7 Ultra (PHY110)**, ColorOS 17 (Android 17), kernel 6.1.157.
 
-Author: **[@shadow1_bonnie](https://t.me/shadow1_bonnie)** · Fork by **Fuku856**
+Author: **[ShadowBonn21](https://github.com/ShadowBonn21/lyricbridge)** · Fork by **Fuku856**
 
 ### What this fork adds
 
@@ -123,4 +123,4 @@ The project does not modify players and does not bypass their protection: it rea
 
 ---
 
-Made by **[@shadow1_bonnie](https://t.me/shadow1_bonnie)** · fork by **Fuku856** · LyricBridge 0.6.0-fork · GPLv3
+Made by **[ShadowBonn21](https://github.com/ShadowBonn21/lyricbridge)** · fork by **Fuku856** · LyricBridge 0.6.0-fork · GPLv3

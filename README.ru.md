@@ -6,7 +6,7 @@
 
 Разработано и протестировано на **OPPO Find X7 Ultra (PHY110)**, ColorOS 17 (Android 17), ядро 6.1.157.
 
-Автор: **[@shadow1_bonnie](https://t.me/shadow1_bonnie)** · Форк: **Fuku856**
+Автор: **[ShadowBonn21](https://github.com/ShadowBonn21/lyricbridge)** · Форк: **Fuku856**
 
 ### Что добавляет этот форк
 
@@ -123,4 +123,4 @@ make_icons.py              генерация иконок
 
 ---
 
-Сделано **[@shadow1_bonnie](https://t.me/shadow1_bonnie)** · форк **Fuku856** · LyricBridge 0.6.0-fork · GPLv3
+Сделано **[ShadowBonn21](https://github.com/ShadowBonn21/lyricbridge)** · форк **Fuku856** · LyricBridge 0.6.0-fork · GPLv3
