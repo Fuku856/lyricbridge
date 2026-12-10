@@ -52,6 +52,21 @@ final class PlaybackClock {
         return basePos + (long) ((now - baseWall) * baseSpeed);
     }
 
+    /** 小さなずれが続くか様子を見ている途中か。 */
+    boolean watchingDrift() {
+        return driftSince >= 0;
+    }
+
+    /** 次の行が始まるまでの待ち時間。次の行がなければ max。 */
+    static long untilNextLine(java.util.List<Lrc.Line> lines, int index, long pos, float speed, long max) {
+        if (lines == null || speed <= 0 || index + 1 >= lines.size()) {
+            return max;
+        }
+        long wait = (long) Math.ceil((lines.get(index + 1).timeMs - pos) / (double) speed);
+        // 端数で行の直前に起きてしまわないよう、少しだけ遅らせる
+        return Math.min(max, Math.max(0, wait) + 5);
+    }
+
     Drift check(long pos, long now) {
         if (!synced) {
             return Drift.NONE;

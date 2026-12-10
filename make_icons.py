@@ -1,4 +1,4 @@
-"""Генерация иконок для двух сборок LyricBridge."""
+"""Генерация иконки LyricBridge."""
 from PIL import Image, ImageDraw, ImageFont
 import os
 
@@ -14,10 +14,6 @@ def rounded(bg_color):
     return img, d
 
 
-def diamond(d, cx, cy, r, fill):
-    d.polygon([(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)], fill=fill)
-
-
 def badge(img, text, color):
     d = ImageDraw.Draw(img)
     bx, by, br = 395, 395, 78
@@ -31,15 +27,7 @@ def badge(img, text, color):
     d.text((bx - w / 2 - bb[0], by - h / 2 - bb[1]), text, font=f, fill="white")
 
 
-# --- 1. Tidal edition: три ромба, как в логотипе -------------------------
-img, d = rounded((8, 8, 10, 255))
-diamond(d, 256 - 105, 320, 78, (255, 255, 255, 255))
-diamond(d, 256 + 105, 320, 78, (255, 255, 255, 255))
-diamond(d, 256, 200, 96, (120, 230, 255, 255))
-badge(img, "LB", (229, 57, 53, 255))
-img.save(os.path.join(OUT, "ic_tidal.png"))
-
-# --- 2. Universal: нота + три точки, бирюзовый градиент -----------------
+# --- Universal: нота + три точки, бирюзовый градиент -----------------
 img = Image.new("RGBA", (S, S), (0, 0, 0, 0))
 grad = Image.new("RGB", (1, S))
 for y in range(S):

@@ -66,4 +66,15 @@ public class PlaybackClockTest {
         c.reset();
         assertEquals(Drift.NONE, c.check(99_999, 1));
     }
+
+    @Test
+    public void waitsUntilNextLine() {
+        java.util.List<Lrc.Line> l = Lrc.parse("[00:10.00]a\n[00:14.00]b");
+        assertEquals(1005, PlaybackClock.untilNextLine(l, -1, 9_000, 1f, 5000));
+        assertEquals(2005, PlaybackClock.untilNextLine(l, 0, 10_000, 2f, 5000)); // 2 倍速なら半分
+        assertEquals(5000, PlaybackClock.untilNextLine(l, -1, 0, 1f, 5000));
+        assertEquals(5000, PlaybackClock.untilNextLine(l, 1, 20_000, 1f, 5000)); // 最後の行
+        assertEquals(5000, PlaybackClock.untilNextLine(l, 0, 10_000, 0f, 5000));
+        assertEquals(5000, PlaybackClock.untilNextLine(null, -1, 0, 1f, 5000));
+    }
 }

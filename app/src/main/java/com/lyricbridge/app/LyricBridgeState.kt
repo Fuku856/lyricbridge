@@ -41,7 +41,7 @@ interface ServiceHooks {
     /** タイミング補正を掛け直す（取り直しはしない）。 */
     fun reapplyOffset()
 
-    /** 対象アプリの除外設定を反映するためにセッションを選び直す。 */
+    /** 対象アプリの除外や公開のオン・オフを反映するために、セッションを選び直す。 */
     fun refreshSessions()
 }
 

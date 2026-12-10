@@ -376,6 +376,7 @@ private fun AdvancedSection() {
             Switch(checked = proxy, onCheckedChange = {
                 proxy = it
                 Prefs.setProxyEnabled(ctx, it)
+                LyricBridgeState.hooks?.refreshSessions()
             })
         }
         if (!proxy) {
