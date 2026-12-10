@@ -1,10 +1,10 @@
 # LyricBridge（フォーク版）
 
-**English:** [README.en.md](README.en.md) · **Русский:** [README.md](README.md)
+**English:** [README.md](README.md) · **Русский:** [README.ru.md](README.ru.md)
 
 **ColorOS 16/17 のロック画面に、どのプレイヤーでも同期歌詞を表示する**アプリです。Tidal、Spotify、Deezer、ローカルプレイヤーなど、Android のメディアセッションを出すアプリが対象です。root は不要です。
 
-オリジナル: **[@shadow1_bonnie](https://t.me/shadow1_bonnie)**（[ShadowBonn21/lyricbridge](https://github.com/ShadowBonn21/lyricbridge)）· フォーク: **Fuku856**
+オリジナル: **[ShadowBonn21](https://github.com/ShadowBonn21/lyricbridge)** · フォーク: **Fuku856**
 
 ---
 
@@ -12,6 +12,7 @@
 
 - **新しい画面**: Material 3（Jetpack Compose）。Material You の配色とダークテーマに対応。
 - **セットアップのチェックリスト**: 通知へのアクセス、通知の許可、サービスの接続、バッテリーの制限、ColorOS の自動起動を、済んだかどうか一目で分かる形で案内。再接続に失敗したときは、どのスイッチを押せばいいかを表示。
+- **サービスの自動再接続**: システムに切られても自動でつなぎ直します（Android 14 以降）。前回アプリが止まった時刻と理由は **設定 → 詳細** で確認できます。
 - **歌詞の手動検索**: 見つからない・違う歌詞を検索して差し替え。「この曲は歌詞なし」も指定可能。通知の「歌詞を検索」からも開けます。
 - **タイミング調整**: 曲ごと、または全曲共通で ±0.1 秒単位。
 - **歌詞ソースの選択**: 端末内の `.lrc` ファイル（UTF-8 / Shift_JIS 対応）と lrclib.net を、順番と ON/OFF を決めて使えます。
@@ -31,7 +32,7 @@
 ColorOS にはロック画面に歌詞を出す仕組みがありますが、SystemUI のホワイトリストにあるアプリが、メディアセッションのメタデータに LRC を入れたときにしか動きません。LyricBridge は次のようにして使えるようにしています。
 
 1. `NotificationListenerService` で、再生中のプレイヤーのメディアセッション（曲名・アーティスト・長さ・ジャケット・再生位置）を読む。
-2. 歌詞を探す。順番は「手動で選んだ歌詞 → プレイヤーが渡す歌詞 → 保存済み → 歌詞ソース（設定の順）」。
+2. 歌詞を探す。順番は「手動で選んだ歌詞 → プレイヤーが渡す歌詞 → 歌詞ソース（設定の順）」。lrclib.net の結果は端末に保存し、次からは通信しない。
 3. SystemUI が読む `lyricInfo` などのキーを付けた、自分のメディアセッションを公開する。
 4. ホワイトリストにあるパッケージ名（`com.netease.cloudmusic`）を名乗る。これがないと ColorOS は歌詞を出しません。
 5. 再生・一時停止・曲送り・シークは、本物のプレイヤーに転送する。

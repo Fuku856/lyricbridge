@@ -20,6 +20,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -34,8 +36,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -51,19 +55,32 @@ import com.lyricbridge.app.Candidate
 import com.lyricbridge.app.Lrc
 import com.lyricbridge.app.LyricBridgeState
 import com.lyricbridge.app.LyricsRepository
-import com.lyricbridge.app.LyricsSource
-import com.lyricbridge.app.LyricsStatus
+import com.lyricbridge.app.LyricsStore
 import com.lyricbridge.app.R
 import com.lyricbridge.app.ServiceState
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private sealed interface SearchResult {
     data object Idle : SearchResult
     data object Loading : SearchResult
-    data class Done(val items: List<Candidate>) : SearchResult
+    data class Done(val items: List<Candidate>, val failed: Boolean) : SearchResult
 }
+
+/** 歌詞を設定する相手の曲。検索中に次の曲へ進んでも変わらない。 */
+private data class TrackRef(val id: String, val title: String, val artist: String, val durationMs: Long) {
+    val query: String get() = listOf(artist, title).filter { it.isNotEmpty() }.joinToString(" ")
+}
+
+private fun ServiceState.toTrackRef(): TrackRef? =
+    if (hasTrack) TrackRef(trackId, title, artist, durationMs) else null
+
+private val TrackRefSaver = listSaver<TrackRef?, Any>(
+    save = { t -> if (t == null) emptyList() else listOf(t.id, t.title, t.artist, t.durationMs) },
+    restore = { if (it.isEmpty()) null else TrackRef(it[0] as String, it[1] as String, it[2] as String, it[3] as Long) },
+)
 
 @Composable
 fun SearchScreen(onBack: () -> Unit) {
@@ -73,9 +90,11 @@ fun SearchScreen(onBack: () -> Unit) {
     val state by LyricBridgeState.state.collectAsStateWithLifecycle()
     val repo = remember { LyricsRepository(ctx) }
 
-    var query by rememberSaveable { mutableStateOf(listOf(state.artist, state.title).filter { it.isNotEmpty() }.joinToString(" ")) }
+    var target by rememberSaveable(stateSaver = TrackRefSaver) { mutableStateOf(state.toTrackRef()) }
+    var query by rememberSaveable { mutableStateOf(target?.query.orEmpty()) }
     var result by remember { mutableStateOf<SearchResult>(SearchResult.Idle) }
     var expanded by remember { mutableStateOf<Int?>(null) }
+    var job by remember { mutableStateOf<Job?>(null) }
 
     fun runSearch() {
         val q = query.trim()
@@ -83,15 +102,18 @@ fun SearchScreen(onBack: () -> Unit) {
         focus.clearFocus()
         expanded = null
         result = SearchResult.Loading
-        scope.launch {
-            val items = withContext(Dispatchers.IO) { repo.search(q) }
+        // 前の検索が遅れて終わっても、新しい結果を上書きさせない
+        job?.cancel()
+        job = scope.launch {
+            val found = withContext(Dispatchers.IO) { repo.search(q) }
             // 同期あり → 長さが近い順に並べる
-            val want = state.durationMs / 1000
+            val want = (target?.durationMs ?: 0) / 1000
             result = SearchResult.Done(
-                items.sortedWith(
+                found.items.sortedWith(
                     compareByDescending<Candidate> { it.isSynced }
                         .thenBy { if (want > 0 && it.durationSec > 0) kotlin.math.abs(it.durationSec - want) else Long.MAX_VALUE },
                 ),
+                found.failed,
             )
         }
     }
@@ -99,11 +121,14 @@ fun SearchScreen(onBack: () -> Unit) {
     // 開いたらすぐ、再生中の曲で検索する
     LaunchedEffect(Unit) { if (query.isNotBlank()) runSearch() }
 
+    // 何も再生していないときに開いた場合は、最初に始まった曲を相手にする
+    LaunchedEffect(state.trackId) { if (target == null) target = state.toTrackRef() }
+
     /** 選んだ歌詞を手動指定として保存し、サービスに取り直させる。 */
-    fun apply(action: suspend () -> Unit, toast: Int) {
+    fun apply(trackId: String, action: suspend () -> Unit, toast: Int) {
         scope.launch {
             withContext(Dispatchers.IO) { action() }
-            LyricBridgeState.hooks?.reloadLyrics()
+            if (LyricBridgeState.current().trackId == trackId) LyricBridgeState.hooks?.reloadLyrics()
             Toast.makeText(ctx, toast, Toast.LENGTH_SHORT).show()
             onBack()
         }
@@ -131,7 +156,17 @@ fun SearchScreen(onBack: () -> Unit) {
             ),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            item { CurrentTrackHeader(state, repo, ::apply) }
+            item { TargetTrackHeader(target, state, repo, ::apply) }
+            val playing = state.toTrackRef()
+            if (target != null && playing != null && playing.id != target?.id) {
+                item {
+                    TrackChangedCard(playing) {
+                        target = playing
+                        query = playing.query
+                        runSearch()
+                    }
+                }
+            }
             item {
                 OutlinedTextField(
                     value = query,
@@ -156,7 +191,9 @@ fun SearchScreen(onBack: () -> Unit) {
                     }
                 }
                 is SearchResult.Done -> {
-                    if (r.items.isEmpty()) {
+                    if (r.failed) {
+                        item { SearchFailed(onRetry = ::runSearch) }
+                    } else if (r.items.isEmpty()) {
                         item {
                             Text(
                                 stringResource(R.string.search_empty),
@@ -170,13 +207,14 @@ fun SearchScreen(onBack: () -> Unit) {
                         val c = r.items[i]
                         CandidateCard(
                             c = c,
-                            wantSec = state.durationMs / 1000,
+                            wantSec = (target?.durationMs ?: 0) / 1000,
                             expanded = expanded == i,
-                            canUse = state.hasTrack,
+                            canUse = target != null,
                             onToggle = { expanded = if (expanded == i) null else i },
                             onUse = {
-                                val id = state.trackId
-                                apply({ repo.store().writeManual(id, c.syncedLyrics) }, R.string.search_applied)
+                                target?.id?.let { id ->
+                                    apply(id, { repo.store().writeManual(id, c.syncedLyrics) }, R.string.search_applied)
+                                }
                             },
                         )
                     }
@@ -186,14 +224,37 @@ fun SearchScreen(onBack: () -> Unit) {
     }
 }
 
-/** 再生中の曲と、手動指定に関する操作。 */
+/** 通信できなかったとき。「見つからない」とは分けて伝える。 */
 @Composable
-private fun CurrentTrackHeader(
+private fun SearchFailed(onRetry: () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.search_error), style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
+        }
+    }
+}
+
+/** 検索しているあいだに曲が変わったことを知らせる。 */
+@Composable
+private fun TrackChangedCard(playing: TrackRef, onSwitch: () -> Unit) {
+    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
+        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.search_track_changed, playing.title), style = MaterialTheme.typography.bodyMedium)
+            Button(onClick = onSwitch) { Text(stringResource(R.string.action_search_this_track)) }
+        }
+    }
+}
+
+/** 歌詞を設定する曲と、手動指定に関する操作。 */
+@Composable
+private fun TargetTrackHeader(
+    target: TrackRef?,
     state: ServiceState,
     repo: LyricsRepository,
-    apply: (suspend () -> Unit, Int) -> Unit,
+    apply: (String, suspend () -> Unit, Int) -> Unit,
 ) {
-    if (!state.hasTrack) {
+    if (target == null) {
         Text(
             stringResource(R.string.search_no_track),
             style = MaterialTheme.typography.bodyMedium,
@@ -201,28 +262,31 @@ private fun CurrentTrackHeader(
         )
         return
     }
+    val id = target.id
+    // 手動指定の有無。相手の曲がもう再生中でないこともあるので、保存先を見る
+    val manual by produceState<LyricsStore.Entry?>(null, id, state.lyricsStatus, state.source) {
+        value = withContext(Dispatchers.IO) { repo.store().readManual(id) }
+    }
     SectionCard(null) {
         Text(stringResource(R.string.search_for), style = MaterialTheme.typography.labelLarge)
-        Text(state.title, style = MaterialTheme.typography.titleMedium)
+        Text(target.title, style = MaterialTheme.typography.titleMedium)
         val meta = listOfNotNull(
-            state.artist.takeIf { it.isNotEmpty() },
-            (state.durationMs / 1000).takeIf { it > 0 }?.let { formatDuration(it) },
+            target.artist.takeIf { it.isNotEmpty() },
+            (target.durationMs / 1000).takeIf { it > 0 }?.let { formatDuration(it) },
         ).joinToString(" · ")
         if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium)
-        val id = state.trackId
-        val manual = state.source == LyricsSource.MANUAL || state.lyricsStatus == LyricsStatus.DISABLED
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (manual) {
+            if (manual != null) {
                 OutlinedButton(onClick = {
-                    apply({
+                    apply(id, {
                         repo.store().clearManual(id)
                         repo.store().clearCache(id)
                     }, R.string.search_reverted)
                 }) { Text(stringResource(R.string.action_revert_auto)) }
             }
-            if (state.lyricsStatus != LyricsStatus.DISABLED) {
+            if (manual?.disabled != true) {
                 OutlinedButton(onClick = {
-                    apply({ repo.store().markNoLyrics(id) }, R.string.search_marked_none)
+                    apply(id, { repo.store().markNoLyrics(id) }, R.string.search_marked_none)
                 }) { Text(stringResource(R.string.action_mark_no_lyrics)) }
             }
         }

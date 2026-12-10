@@ -5,6 +5,7 @@
     <string name="channel_desc">再生中の曲の、いまの行</string>
     <string name="notif_searching">歌詞を探しています…</string>
     <string name="notif_not_found">歌詞が見つかりませんでした</string>
+    <string name="notif_error">歌詞サーバーに接続できませんでした</string>
     <string name="notif_disabled">この曲は歌詞なしに設定されています</string>
     <string name="notif_no_player">プレイヤーが見つかりません</string>
     <string name="notif_no_track">再生中の曲はありません</string>
@@ -29,12 +30,13 @@
     <string name="setup_battery_title">バッテリーの制限なし</string>
     <string name="setup_battery_desc">システムが LyricBridge をバックグラウンドで止めないようにします。</string>
     <string name="setup_autostart_title">自動起動（ColorOS）</string>
-    <string name="setup_autostart_desc">LyricBridge の自動起動とバックグラウンド動作を許可してください。アプリからは確認できないので、済んだら「完了にする」を押してください。</string>
+    <string name="setup_autostart_desc">LyricBridge の自動起動とバックグラウンド動作を許可してください。最近のアプリの画面でロックしておくと、さらに止まりにくくなります。アプリからは確認できないので、済んだら「完了にする」を押してください。</string>
 
     <string name="now_title">再生中</string>
     <string name="now_empty">再生中の曲はありません。お使いのプレイヤーで曲を再生してください。</string>
     <string name="now_offset">タイミング: %1$s</string>
     <string name="now_not_found_hint">手動で検索するか、設定で手持ちの .lrc ファイルのフォルダを追加してください。</string>
+    <string name="now_error_hint">歌詞サーバーに接続できませんでした。しばらくすると自動で探し直します。</string>
 
     <string name="how_title">しくみ</string>
     <string name="how_body">プレイヤーがシステムに伝える曲名とアーティスト名から同期歌詞を探し（端末内の .lrc → lrclib.net、またはプレイヤー自身のメタデータ）、ColorOS のロック画面に表示します。root は不要です。</string>
@@ -43,6 +45,7 @@
     <string name="lyrics_searching">検索中</string>
     <string name="lyrics_found">歌詞あり</string>
     <string name="lyrics_not_found">見つかりません</string>
+    <string name="lyrics_error">通信エラー</string>
     <string name="lyrics_disabled">歌詞なしに設定</string>
 
     <string name="source_player">プレイヤー</string>
@@ -60,9 +63,11 @@
     <!-- 検索 -->
     <string name="search_title">歌詞を検索</string>
     <string name="search_hint">アーティスト名と曲名</string>
-    <string name="search_for">再生中の曲</string>
+    <string name="search_for">対象の曲</string>
     <string name="search_no_track">歌詞を設定するには、先にプレイヤーでその曲を再生してください。</string>
+    <string name="search_track_changed">曲が変わりました。再生中: %1$s</string>
     <string name="search_empty">見つかりませんでした。短い語や曲名だけで試してください。</string>
+    <string name="search_error">歌詞サーバーに接続できませんでした。通信状態を確認してください。</string>
     <string name="search_no_preview">（本文なし）</string>
     <string name="search_unsynced_note">この歌詞には時刻がないため、ロック画面には表示できません。</string>
     <string name="search_applied">この曲の歌詞を設定しました</string>
@@ -95,13 +100,20 @@
     <string name="proxy_title">歌詞をメディアセッションとして公開</string>
     <string name="proxy_desc">ColorOS に歌詞を表示させるための仕組みです。デバッグ用。</string>
     <string name="proxy_off_warning">オフの間はロック画面に歌詞が出ません。</string>
+    <string name="exit_title">前回アプリが止まったとき</string>
+    <string name="exit_stopped">ユーザーかシステムが停止（強制停止・クリーンアップなど）</string>
+    <string name="exit_low_memory">メモリ不足のため終了</string>
+    <string name="exit_crash">クラッシュまたは応答なし</string>
+    <string name="exit_updated">更新または再インストール</string>
+    <string name="exit_system">システムが終了</string>
+    <string name="exit_unknown">不明</string>
 
     <!-- 情報 -->
     <string name="about_title">このアプリについて</string>
     <string name="about_version">バージョン %1$s</string>
     <string name="about_tagline">どのプレイヤーでも、ColorOS のロック画面に同期歌詞を。</string>
     <string name="about_credits">クレジット</string>
-    <string name="about_original">オリジナル: @shadow1_bonnie（ShadowBonn21）</string>
+    <string name="about_original">オリジナル: ShadowBonn21</string>
     <string name="about_fork">このフォーク（Fuku856）では、新しい画面・手動検索・タイミング調整・端末内 .lrc を追加しています。</string>
     <string name="about_data">歌詞データ</string>
     <string name="about_lrclib">オンラインの歌詞は、利用者がつくる公開データベース lrclib.net のものです。</string>
@@ -117,6 +129,7 @@
     <string name="action_undo">取り消す</string>
     <string name="action_search">検索</string>
     <string name="action_search_lyrics">歌詞を検索</string>
+    <string name="action_search_this_track">この曲で検索</string>
     <string name="action_timing">タイミング</string>
     <string name="action_reset">リセット</string>
     <string name="action_use_lyrics">この歌詞を使う</string>
@@ -133,6 +146,8 @@
     <string name="cd_back">戻る</string>
     <string name="cd_done">完了</string>
     <string name="cd_todo">未完了</string>
-    <string name="cd_move_up">上へ</string>
-    <string name="cd_move_down">下へ</string>
+    <string name="cd_move_up">%1$sを上へ</string>
+    <string name="cd_move_down">%1$sを下へ</string>
+    <string name="cd_earlier">歌詞を %1$s 秒早く</string>
+    <string name="cd_later">歌詞を %1$s 秒遅く</string>
 </resources>

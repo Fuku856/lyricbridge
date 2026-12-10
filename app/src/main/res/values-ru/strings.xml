@@ -5,6 +5,7 @@
     <string name="channel_desc">Строка текста текущего трека</string>
     <string name="notif_searching">Ищу текст…</string>
     <string name="notif_not_found">Текст не найден</string>
+    <string name="notif_error">Не удалось связаться с lrclib.net</string>
     <string name="notif_disabled">Текст для этой песни отключён</string>
     <string name="notif_no_player">Плеер не найден</string>
     <string name="notif_no_track">Нет активного трека</string>
@@ -29,12 +30,13 @@
     <string name="setup_battery_title">Без ограничений батареи</string>
     <string name="setup_battery_desc">Не даёт системе закрывать LyricBridge в фоне.</string>
     <string name="setup_autostart_title">Автозапуск (ColorOS)</string>
-    <string name="setup_autostart_desc">Разрешите LyricBridge автозапуск и работу в фоне. Приложение не может это проверить — отметьте пункт сами.</string>
+    <string name="setup_autostart_desc">Разрешите LyricBridge автозапуск и работу в фоне. Закрепите приложение замком в списке недавних — так его реже закрывают. Приложение не может это проверить — отметьте пункт сами.</string>
 
     <string name="now_title">Сейчас играет</string>
     <string name="now_empty">Ничего не играет. Включите трек в любом плеере.</string>
     <string name="now_offset">Сдвиг: %1$s</string>
     <string name="now_not_found_hint">Найдите текст вручную или добавьте папку со своими .lrc в настройках.</string>
+    <string name="now_error_hint">Не удалось связаться с lrclib.net. Скоро будет ещё одна попытка.</string>
 
     <string name="how_title">Как это работает</string>
     <string name="how_body">LyricBridge берёт исполнителя и название, которые плеер сообщает системе, находит синхронизированный текст (ваши .lrc, затем lrclib.net или метаданные самого плеера) и показывает его на экране блокировки ColorOS. Root не нужен.</string>
@@ -43,6 +45,7 @@
     <string name="lyrics_searching">Поиск</string>
     <string name="lyrics_found">Текст найден</string>
     <string name="lyrics_not_found">Не найден</string>
+    <string name="lyrics_error">Ошибка сети</string>
     <string name="lyrics_disabled">Отключён</string>
 
     <string name="source_player">Из плеера</string>
@@ -60,9 +63,11 @@
     <!-- Поиск -->
     <string name="search_title">Поиск текста</string>
     <string name="search_hint">Исполнитель и название</string>
-    <string name="search_for">Сейчас играет</string>
+    <string name="search_for">Трек</string>
     <string name="search_no_track">Сначала включите эту песню в плеере.</string>
+    <string name="search_track_changed">Трек сменился. Сейчас играет: %1$s</string>
     <string name="search_empty">Ничего не найдено. Попробуйте короче или только название.</string>
+    <string name="search_error">Не удалось связаться с lrclib.net. Проверьте подключение.</string>
     <string name="search_no_preview">(нет текста)</string>
     <string name="search_unsynced_note">В этом тексте нет таймкодов, поэтому его нельзя показать на экране блокировки.</string>
     <string name="search_applied">Текст для песни выбран</string>
@@ -95,13 +100,20 @@
     <string name="proxy_title">Публиковать текст как медиасессию</string>
     <string name="proxy_desc">Именно так ColorOS показывает текст. Только для отладки.</string>
     <string name="proxy_off_warning">Пока выключено, текста на экране блокировки не будет.</string>
+    <string name="exit_title">Последняя остановка приложения</string>
+    <string name="exit_stopped">Остановлено пользователем или системой (принудительно, при очистке)</string>
+    <string name="exit_low_memory">Закрыто из-за нехватки памяти</string>
+    <string name="exit_crash">Сбой или зависание</string>
+    <string name="exit_updated">Обновление или переустановка</string>
+    <string name="exit_system">Закрыто системой</string>
+    <string name="exit_unknown">Неизвестно</string>
 
     <!-- О приложении -->
     <string name="about_title">О приложении</string>
     <string name="about_version">Версия %1$s</string>
     <string name="about_tagline">Синхронизированный текст на экране блокировки ColorOS для любого плеера.</string>
     <string name="about_credits">Авторы</string>
-    <string name="about_original">Оригинальное приложение — @shadow1_bonnie (ShadowBonn21).</string>
+    <string name="about_original">Оригинал: ShadowBonn21</string>
     <string name="about_fork">Этот форк от Fuku856 добавляет новый интерфейс, ручной поиск, сдвиг текста и локальные .lrc.</string>
     <string name="about_data">Тексты</string>
     <string name="about_lrclib">Тексты из сети берутся из lrclib.net — открытой базы, которую пополняют пользователи.</string>
@@ -117,6 +129,7 @@
     <string name="action_undo">Отменить</string>
     <string name="action_search">Найти</string>
     <string name="action_search_lyrics">Найти текст</string>
+    <string name="action_search_this_track">Искать для этого трека</string>
     <string name="action_timing">Сдвиг</string>
     <string name="action_reset">Сбросить</string>
     <string name="action_use_lyrics">Использовать этот текст</string>
@@ -133,6 +146,8 @@
     <string name="cd_back">Назад</string>
     <string name="cd_done">Готово</string>
     <string name="cd_todo">Не готово</string>
-    <string name="cd_move_up">Выше</string>
-    <string name="cd_move_down">Ниже</string>
+    <string name="cd_move_up">%1$s: выше</string>
+    <string name="cd_move_down">%1$s: ниже</string>
+    <string name="cd_earlier">Текст раньше на %1$s с</string>
+    <string name="cd_later">Текст позже на %1$s с</string>
 </resources>

@@ -7,17 +7,22 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 
 /**
  * 歌詞のディスク保存。
  *
- * - files/lyrics/        自動キャッシュ（id.lrc と取得元の id.src）。v0.5 と同じファイル名
+ * - files/lyrics/        自動キャッシュ（id.lrc と取得元の id.src）。v0.5 と同じファイル名。
+ *                        id.miss は「lrclib に無かった」の記録で、数日だけ有効
  * - files/lyrics_manual/ 手動で選んだ歌詞（id.lrc）と「歌詞なし」指定（id.none）。
  *                        自動キャッシュを消しても残る
  */
 public final class LyricsStore {
 
     private static final String TAG = "LyricBridge";
+    /** 見つからなかった曲を問い合わせ直すまでの期間。lrclib は日々増えるので長くしすぎない。 */
+    static final long MISS_TTL_MS = 3 * 24 * 60 * 60 * 1000L;
 
     /** 読み出し結果。disabled のときは raw が null。 */
     public static final class Entry {
@@ -47,7 +52,10 @@ public final class LyricsStore {
     private final File manualDir;
 
     public LyricsStore(Context ctx) {
-        File base = ctx.getApplicationContext().getFilesDir();
+        this(ctx.getApplicationContext().getFilesDir());
+    }
+
+    LyricsStore(File base) {
         cacheDir = new File(base, "lyrics");
         manualDir = new File(base, "lyrics_manual");
     }
@@ -103,11 +111,24 @@ public final class LyricsStore {
     public void clearCache(String id) {
         new File(cacheDir, id + ".lrc").delete();
         new File(cacheDir, id + ".src").delete();
+        new File(cacheDir, id + ".miss").delete();
+    }
+
+    /** 最近調べて無かった曲か。 */
+    public boolean hasMiss(String id) {
+        long at = new File(cacheDir, id + ".miss").lastModified();
+        long age = System.currentTimeMillis() - at;
+        return at > 0 && age >= 0 && age < MISS_TTL_MS;
+    }
+
+    public void markMiss(String id) {
+        write(new File(cacheDir, id + ".miss"), "");
     }
 
     public void writeCache(String id, String raw, String source) {
         write(new File(cacheDir, id + ".lrc"), raw);
         write(new File(cacheDir, id + ".src"), source);
+        new File(cacheDir, id + ".miss").delete();
     }
 
     // ---- 管理 ----
@@ -183,8 +204,15 @@ public final class LyricsStore {
             if (dir != null && !dir.exists()) {
                 dir.mkdirs();
             }
-            try (FileOutputStream out = new FileOutputStream(f)) {
-                out.write((s == null ? "" : s).getBytes(StandardCharsets.UTF_8));
+            // 途中で落ちても書きかけが残らないよう、別名で書いてから置き換える
+            File tmp = File.createTempFile("lyrics", ".tmp", dir);
+            try {
+                try (FileOutputStream out = new FileOutputStream(tmp)) {
+                    out.write((s == null ? "" : s).getBytes(StandardCharsets.UTF_8));
+                }
+                Files.move(tmp.toPath(), f.toPath(), StandardCopyOption.REPLACE_EXISTING);
+            } finally {
+                tmp.delete();
             }
         } catch (Throwable t) {
             Log.w(TAG, "store write failed: " + f.getName(), t);

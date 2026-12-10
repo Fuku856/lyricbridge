@@ -3,6 +3,7 @@ package com.lyricbridge.app.ui
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,7 +32,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
@@ -40,16 +40,19 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import com.lyricbridge.app.LastExit
 import com.lyricbridge.app.LocalLrcProvider
 import com.lyricbridge.app.LyricBridgeState
 import com.lyricbridge.app.LyricsSource
@@ -110,6 +113,7 @@ private fun SourcesSection() {
         scope.launch {
             indexCount = withContext(Dispatchers.IO) { LocalLrcProvider.rescan(ctx) }
             scanning = false
+            LyricBridgeState.hooks?.reloadLyrics()
         }
     }
 
@@ -132,6 +136,7 @@ private fun SourcesSection() {
         if (j !in order.indices) return
         order = order.toMutableList().apply { add(j, removeAt(i)) }
         Prefs.setSourceOrder(ctx, order)
+        LyricBridgeState.hooks?.reloadLyrics()
     }
 
     SectionCard(stringResource(R.string.sources_title)) {
@@ -142,9 +147,17 @@ private fun SourcesSection() {
         )
         order.forEachIndexed { index, id ->
             if (index > 0) HorizontalDivider()
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            val label = sourceLabel(id)
+            SwitchRow(
+                checked = enabled[id] == true,
+                onCheckedChange = {
+                    Prefs.setSourceEnabled(ctx, id, it)
+                    enabled = enabled + (id to it)
+                    LyricBridgeState.hooks?.reloadLyrics()
+                },
+            ) {
                 Column(Modifier.weight(1f)) {
-                    Text(sourceLabel(id), style = MaterialTheme.typography.bodyLarge)
+                    Text(label, style = MaterialTheme.typography.bodyLarge)
                     Text(
                         stringResource(if (id == LyricsSource.LOCAL) R.string.source_local_desc else R.string.source_lrclib_desc),
                         style = MaterialTheme.typography.bodySmall,
@@ -152,18 +165,11 @@ private fun SourcesSection() {
                     )
                 }
                 IconButton(onClick = { move(id, -1) }, enabled = index > 0) {
-                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.cd_move_up))
+                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.cd_move_up, label))
                 }
                 IconButton(onClick = { move(id, 1) }, enabled = index < order.size - 1) {
-                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.cd_move_down))
+                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.cd_move_down, label))
                 }
-                Switch(
-                    checked = enabled[id] == true,
-                    onCheckedChange = {
-                        Prefs.setSourceEnabled(ctx, id, it)
-                        enabled = enabled + (id to it)
-                    },
-                )
             }
             if (id == LyricsSource.LOCAL) {
                 val folder = tree?.let { folderName(it) }
@@ -176,7 +182,7 @@ private fun SourcesSection() {
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { picker.launch(null) }) {
+                    OutlinedButton(onClick = { picker.launch(null) }, enabled = !scanning) {
                         Text(stringResource(if (tree == null) R.string.action_choose_folder else R.string.action_change_folder))
                     }
                     if (tree != null) {
@@ -194,10 +200,14 @@ private fun SourcesSection() {
                                 }
                             }
                             Prefs.setLocalTreeUri(ctx, null)
-                            LocalLrcProvider.clear(ctx)
                             tree = null
                             indexCount = null
-                        }) { Text(stringResource(R.string.action_remove)) }
+                            // 読み込み中だと終わるまで待つので、メインスレッドでは呼ばない
+                            scope.launch {
+                                withContext(Dispatchers.IO) { LocalLrcProvider.clear(ctx) }
+                                LyricBridgeState.hooks?.reloadLyrics()
+                            }
+                        }, enabled = !scanning) { Text(stringResource(R.string.action_remove)) }
                     }
                 }
             }
@@ -234,10 +244,19 @@ private fun TimingSection() {
 
 // ---- 対象アプリ ----
 
+private class AppRow(val pkg: String, val label: String, val icon: ImageBitmap?)
+
 @Composable
 private fun AppsSection() {
     val ctx = LocalContext.current
-    val apps = remember { Prefs.seenPackages(ctx).sortedBy { ctx.appLabel(it).lowercase() } }
+    // 名前とアイコンの読み込みは重いので裏で行う。null は読み込み中
+    val apps by produceState<List<AppRow>?>(null) {
+        value = withContext(Dispatchers.IO) {
+            Prefs.seenPackages(ctx)
+                .map { AppRow(it, ctx.appLabel(it), ctx.appIcon(it)?.toBitmap(96, 96)?.asImageBitmap()) }
+                .sortedBy { it.label.lowercase() }
+        }
+    }
     var excluded by remember { mutableStateOf(Prefs.excludedPackages(ctx)) }
     SectionCard(stringResource(R.string.apps_title)) {
         Text(
@@ -245,30 +264,28 @@ private fun AppsSection() {
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        if (apps.isEmpty()) {
+        if (apps?.isEmpty() == true) {
             Text(stringResource(R.string.apps_empty), style = MaterialTheme.typography.bodyMedium)
         }
-        apps.forEach { pkg ->
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
-                val icon = remember(pkg) { ctx.appIcon(pkg)?.toBitmap(96, 96)?.asImageBitmap() }
-                if (icon != null) {
-                    Image(icon, contentDescription = null, modifier = Modifier.size(32.dp))
+        apps?.forEach { app ->
+            SwitchRow(
+                checked = app.pkg !in excluded,
+                onCheckedChange = { on ->
+                    Prefs.setExcluded(ctx, app.pkg, !on)
+                    excluded = Prefs.excludedPackages(ctx)
+                    LyricBridgeState.hooks?.refreshSessions()
+                },
+            ) {
+                if (app.icon != null) {
+                    Image(app.icon, contentDescription = null, modifier = Modifier.size(32.dp))
                 } else {
                     Spacer(Modifier.size(32.dp))
                 }
                 HSpace(12)
                 Column(Modifier.weight(1f)) {
-                    Text(ctx.appLabel(pkg), style = MaterialTheme.typography.bodyLarge)
-                    Text(pkg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(app.label, style = MaterialTheme.typography.bodyLarge)
+                    Text(app.pkg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Switch(
-                    checked = pkg !in excluded,
-                    onCheckedChange = { on ->
-                        Prefs.setExcluded(ctx, pkg, !on)
-                        excluded = Prefs.excludedPackages(ctx)
-                        LyricBridgeState.hooks?.refreshSessions()
-                    },
-                )
             }
         }
     }
@@ -304,7 +321,8 @@ private fun CacheSection() {
                 style = MaterialTheme.typography.bodyMedium,
                 modifier = Modifier.weight(1f),
             )
-            TextButton(onClick = { confirm = ClearTarget.Cache }, enabled = (cache?.count ?: 0) > 0) {
+            // 0 曲でも「見つからなかった」の記録は残っているので、消せるようにしておく
+            TextButton(onClick = { confirm = ClearTarget.Cache }, enabled = cache != null) {
                 Text(stringResource(R.string.action_delete))
             }
         }
@@ -357,7 +375,14 @@ private fun AdvancedSection() {
     val ctx = LocalContext.current
     var proxy by remember { mutableStateOf(Prefs.proxyEnabled(ctx)) }
     SectionCard(stringResource(R.string.advanced_title)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
+        SwitchRow(
+            checked = proxy,
+            onCheckedChange = {
+                proxy = it
+                Prefs.setProxyEnabled(ctx, it)
+                LyricBridgeState.hooks?.refreshSessions()
+            },
+        ) {
             Column(Modifier.weight(1f)) {
                 Text(stringResource(R.string.proxy_title), style = MaterialTheme.typography.bodyLarge)
                 Text(
@@ -366,10 +391,6 @@ private fun AdvancedSection() {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            Switch(checked = proxy, onCheckedChange = {
-                proxy = it
-                Prefs.setProxyEnabled(ctx, it)
-            })
         }
         if (!proxy) {
             Row(verticalAlignment = Alignment.Top) {
@@ -381,6 +402,24 @@ private fun AdvancedSection() {
                     color = MaterialTheme.colorScheme.error,
                 )
             }
+        }
+        val exit by produceState<LastExit?>(null) {
+            value = withContext(Dispatchers.IO) { LastExit.read(ctx) }
+        }
+        exit?.let {
+            HorizontalDivider()
+            Text(stringResource(R.string.exit_title), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                DateUtils.formatDateTime(
+                    ctx, it.atMs, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL,
+                ) + " · " + stringResource(it.reason),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                it.detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

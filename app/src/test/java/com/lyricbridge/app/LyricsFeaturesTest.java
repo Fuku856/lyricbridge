@@ -46,6 +46,23 @@ public class LyricsFeaturesTest {
         assertEquals("a\nb", Lrc.plain("[ti:t]\n[00:01.00]a\n[00:02.00]b\n"));
     }
 
+    @Test
+    public void normalizeAppliesOffsetTagOnce() {
+        // 正の offset は歌詞を早める
+        String out = Lrc.normalize("[ti:x]\n[offset:+500]\n[00:02.00]a");
+        assertEquals(1500, Lrc.parse(out).get(0).timeMs);
+        assertFalse(out.contains("offset"));
+        assertEquals(out, Lrc.normalize(out));
+        assertEquals(2300, Lrc.parse(Lrc.normalize("[offset: -300]\n[00:02.00]a")).get(0).timeMs);
+    }
+
+    @Test
+    public void normalizeDropsWordTimes() {
+        assertEquals("[00:01.00]Hello world",
+                Lrc.normalize("[00:01.00]<00:01.00>Hello <00:01.50>world"));
+        assertEquals("[00:01.00]I <3 you", Lrc.normalize("[00:01.00]I <3 you"));
+    }
+
     // ---- lrclib の候補 ----
 
     @Test
@@ -106,6 +123,15 @@ public class LyricsFeaturesTest {
         assertTrue(LocalLrcProvider.matches(e, "あいみょん", "愛を伝えたいだとか", 0));
         LocalLrcProvider.Entry s = LocalLrcProvider.fromFileName("u", "猫.lrc");
         assertTrue(LocalLrcProvider.matches(s, "DISH//", "猫", 0));
+    }
+
+    @Test
+    public void partialTitleNeedsArtistOrLength() {
+        LocalLrcProvider.Entry e = LocalLrcProvider.fromFileName("u", "Love.lrc");
+        assertFalse(LocalLrcProvider.matches(e, "Taylor Swift", "Love Story", 235));
+        assertTrue(LocalLrcProvider.matches(e, "Taylor Swift", "Love (Remastered)", 235));
+        e.lengthSec = 235;
+        assertTrue(LocalLrcProvider.matches(e, "Taylor Swift", "Love Story", 235));
     }
 
     @Test

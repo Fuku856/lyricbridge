@@ -7,6 +7,7 @@
     <string name="channel_desc">Current line of the playing track</string>
     <string name="notif_searching">Looking for lyrics…</string>
     <string name="notif_not_found">No lyrics found</string>
+    <string name="notif_error">Could not reach lrclib.net</string>
     <string name="notif_disabled">Lyrics turned off for this song</string>
     <string name="notif_no_player">No player found</string>
     <string name="notif_no_track">Nothing is playing</string>
@@ -31,12 +32,13 @@
     <string name="setup_battery_title">Unrestricted battery</string>
     <string name="setup_battery_desc">Stops the system from closing LyricBridge in the background.</string>
     <string name="setup_autostart_title">Auto-launch (ColorOS)</string>
-    <string name="setup_autostart_desc">Allow LyricBridge to launch automatically and run in the background. The app cannot check this, so mark it done yourself.</string>
+    <string name="setup_autostart_desc">Allow LyricBridge to launch automatically and run in the background. Locking it in the recent apps screen also helps keep it running. The app cannot check this, so mark it done yourself.</string>
 
     <string name="now_title">Now playing</string>
     <string name="now_empty">Nothing is playing. Start a song in any player.</string>
     <string name="now_offset">Timing: %1$s</string>
     <string name="now_not_found_hint">Search manually, or add a folder of your own .lrc files in Settings.</string>
+    <string name="now_error_hint">Could not reach lrclib.net. It will be tried again in a moment.</string>
 
     <string name="how_title">How it works</string>
     <string name="how_body">LyricBridge reads the title and artist your player reports to the system, finds synced lyrics (your own .lrc files, then lrclib.net, or the player\'s own metadata) and shows them on the ColorOS lockscreen. No root required.</string>
@@ -45,6 +47,7 @@
     <string name="lyrics_searching">Searching</string>
     <string name="lyrics_found">Lyrics found</string>
     <string name="lyrics_not_found">Not found</string>
+    <string name="lyrics_error">Connection error</string>
     <string name="lyrics_disabled">Turned off</string>
 
     <string name="source_player">From player</string>
@@ -62,9 +65,11 @@
     <!-- Search -->
     <string name="search_title">Search lyrics</string>
     <string name="search_hint">Artist and title</string>
-    <string name="search_for">Playing now</string>
+    <string name="search_for">Song</string>
     <string name="search_no_track">Start the song in your player first to use lyrics for it.</string>
+    <string name="search_track_changed">The song changed. Now playing: %1$s</string>
     <string name="search_empty">Nothing found. Try a shorter query, or the title only.</string>
+    <string name="search_error">Could not reach lrclib.net. Check your connection.</string>
     <string name="search_no_preview">(no text)</string>
     <string name="search_unsynced_note">These lyrics have no timestamps, so they cannot be shown on the lockscreen.</string>
     <string name="search_applied">Lyrics set for this song</string>
@@ -97,13 +102,20 @@
     <string name="proxy_title">Publish lyrics as a media session</string>
     <string name="proxy_desc">This is what makes ColorOS show the lyrics. For debugging only.</string>
     <string name="proxy_off_warning">While this is off, no lyrics appear on the lockscreen.</string>
+    <string name="exit_title">Last time the app was stopped</string>
+    <string name="exit_stopped">Stopped by the user or the system (force stop, cleanup)</string>
+    <string name="exit_low_memory">Closed to free memory</string>
+    <string name="exit_crash">Crashed or stopped responding</string>
+    <string name="exit_updated">Updated or reinstalled</string>
+    <string name="exit_system">Closed by the system</string>
+    <string name="exit_unknown">Unknown</string>
 
     <!-- About -->
     <string name="about_title">About</string>
     <string name="about_version">Version %1$s</string>
     <string name="about_tagline">Synced lyrics on the ColorOS lockscreen for any player.</string>
     <string name="about_credits">Credits</string>
-    <string name="about_original">Original app by @shadow1_bonnie (ShadowBonn21).</string>
+    <string name="about_original">Original app by ShadowBonn21.</string>
     <string name="about_fork">This fork by Fuku856 adds a new interface, manual search, timing, and local .lrc files.</string>
     <string name="about_data">Lyrics data</string>
     <string name="about_lrclib">Online lyrics come from lrclib.net, an open database built by its users.</string>
@@ -119,6 +131,7 @@
     <string name="action_undo">Undo</string>
     <string name="action_search">Search</string>
     <string name="action_search_lyrics">Search lyrics</string>
+    <string name="action_search_this_track">Search for this song</string>
     <string name="action_timing">Timing</string>
     <string name="action_reset">Reset</string>
     <string name="action_use_lyrics">Use these lyrics</string>
@@ -135,6 +148,8 @@
     <string name="cd_back">Back</string>
     <string name="cd_done">Done</string>
     <string name="cd_todo">Not done</string>
-    <string name="cd_move_up">Move up</string>
-    <string name="cd_move_down">Move down</string>
+    <string name="cd_move_up">Move %1$s up</string>
+    <string name="cd_move_down">Move %1$s down</string>
+    <string name="cd_earlier">Lyrics %1$s seconds earlier</string>
+    <string name="cd_later">Lyrics %1$s seconds later</string>
 </resources>
