@@ -121,14 +121,20 @@ jobs:
           ref: refs/tags/${{ github.event.release.tag_name || inputs.tag }}
           fetch-depth: 0
 
-      # main に入っているコミットにだけタグを打つ運用なので、違うブランチのコミットなら中止する
-      - name: Verify tag is on main
+      # 正式版は main に入っているコミットにだけタグを打つ。プレリリースは main に入る前の確認用なので、dev のコミットも認める。
+      # 手動実行ではイベントにリリースの情報が無いため、プレリリースかどうかは API で調べる。
+      - name: Verify tag is on a release branch
         env:
-          BRANCH: main
+          GH_TOKEN: ${{ github.token }}
           TAG_NAME: ${{ github.event.release.tag_name || inputs.tag }}
         run: |
-          if ! git merge-base --is-ancestor HEAD "origin/$BRANCH"; then
-            echo "::error::タグ $TAG_NAME のコミットが $BRANCH ブランチに含まれていません。$BRANCH 上のコミットにタグを打ち直してください。"
+          prerelease=$(gh release view "$TAG_NAME" --repo "$GITHUB_REPOSITORY" --json isPrerelease --jq .isPrerelease)
+          if git merge-base --is-ancestor HEAD origin/main; then
+            echo "タグ $TAG_NAME は main に含まれています。"
+          elif [ "$prerelease" = "true" ] && git merge-base --is-ancestor HEAD origin/dev; then
+            echo "プレリリースのタグ $TAG_NAME は dev に含まれています。"
+          else
+            echo "::error::タグ $TAG_NAME のコミットが main に含まれていません（プレリリースのときは dev でも可）。タグを打ち直してください。"
             exit 1
           fi
 
