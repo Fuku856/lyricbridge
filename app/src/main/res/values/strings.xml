@@ -62,8 +62,9 @@
     <!-- Search -->
     <string name="search_title">Search lyrics</string>
     <string name="search_hint">Artist and title</string>
-    <string name="search_for">Playing now</string>
+    <string name="search_for">Song</string>
     <string name="search_no_track">Start the song in your player first to use lyrics for it.</string>
+    <string name="search_track_changed">The song changed. Now playing: %1$s</string>
     <string name="search_empty">Nothing found. Try a shorter query, or the title only.</string>
     <string name="search_no_preview">(no text)</string>
     <string name="search_unsynced_note">These lyrics have no timestamps, so they cannot be shown on the lockscreen.</string>
@@ -119,6 +120,7 @@
     <string name="action_undo">Undo</string>
     <string name="action_search">Search</string>
     <string name="action_search_lyrics">Search lyrics</string>
+    <string name="action_search_this_track">Search for this song</string>
     <string name="action_timing">Timing</string>
     <string name="action_reset">Reset</string>
     <string name="action_use_lyrics">Use these lyrics</string>

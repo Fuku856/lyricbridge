@@ -37,7 +37,7 @@ LyricBridge обходит это так:
 | `MediaListener` | `NotificationListenerService`: следит за сессиями, тянет текст, публикует прокси-сессию и уведомление |
 | `Lrc` | парсер `.lrc` с таймкодами |
 | `LyricsApi` | клиент lrclib: точный запрос → поиск по полям → поиск по названию, с проверкой совпадения названия и длительности |
-| `LyricsRepository` | порядок поиска: ручной выбор → кэш → включённые источники (`LocalLrcProvider`, `LrclibProvider`) |
+| `LyricsRepository` | порядок поиска: ручной выбор → включённые источники по порядку (`LocalLrcProvider`, `LrclibProvider`); ответы lrclib кэшируются |
 | `LyricsStore` | кэш и ручной выбор на диске |
 | `MainActivity` + `ui/` | экраны на Compose: настройка, сейчас играет, поиск, настройки, о приложении |
 
