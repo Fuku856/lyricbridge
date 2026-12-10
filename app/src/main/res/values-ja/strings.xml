@@ -60,8 +60,9 @@
     <!-- 検索 -->
     <string name="search_title">歌詞を検索</string>
     <string name="search_hint">アーティスト名と曲名</string>
-    <string name="search_for">再生中の曲</string>
+    <string name="search_for">対象の曲</string>
     <string name="search_no_track">歌詞を設定するには、先にプレイヤーでその曲を再生してください。</string>
+    <string name="search_track_changed">曲が変わりました。再生中: %1$s</string>
     <string name="search_empty">見つかりませんでした。短い語や曲名だけで試してください。</string>
     <string name="search_no_preview">（本文なし）</string>
     <string name="search_unsynced_note">この歌詞には時刻がないため、ロック画面には表示できません。</string>
@@ -117,6 +118,7 @@
     <string name="action_undo">取り消す</string>
     <string name="action_search">検索</string>
     <string name="action_search_lyrics">歌詞を検索</string>
+    <string name="action_search_this_track">この曲で検索</string>
     <string name="action_timing">タイミング</string>
     <string name="action_reset">リセット</string>
     <string name="action_use_lyrics">この歌詞を使う</string>

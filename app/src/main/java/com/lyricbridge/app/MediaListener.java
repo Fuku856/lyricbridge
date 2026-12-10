@@ -18,7 +18,9 @@ import android.os.SystemClock;
 import android.service.notification.NotificationListenerService;
 import android.util.Log;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * Слушает активные MediaSession любых плееров (Tidal, Spotify, локальные, стриминги)
@@ -35,6 +37,12 @@ public class MediaListener extends NotificationListenerService
      * 曲の切り替わりで一瞬だけ停止扱いになるので、すぐには消さない。
      */
     private static final int STOPPED_TICKS_BEFORE_CANCEL = 5;
+    /** プレイヤーがいない状態がこの回数（約 30 秒）続いたら、代理セッションを休ませる。 */
+    private static final int IDLE_TICKS_BEFORE_PARK = 75;
+    /** 曲が変わった直後は位置が前の曲のまま届くことがある。この間は頭出しとみなさない。 */
+    private static final long TRACK_SETTLE_MS = 2000;
+    /** ロック画面からのシーク後、プレイヤーが追いつくまで待つ時間。 */
+    private static final long SEEK_HOLD_MS = 1500;
     /** タイミング補正の連打をまとめる待ち時間。 */
     private static final long OFFSET_DEBOUNCE_MS = 500;
     /** 通知から開いたときに表示する画面。 */
@@ -54,6 +62,10 @@ public class MediaListener extends NotificationListenerService
 
     private MediaSessionManager sessionManager;
     private MediaController controller;
+    /** セッション一覧の変化を受け取る登録が済んだか。 */
+    private boolean listening;
+    /** 見張っているプレイヤー。OS の優先順。 */
+    private Map<MediaSession.Token, Watch> watched = new LinkedHashMap<>();
 
     /** Прокси-сессия: публикует наш текст в том же формате, что QQ Music (ucar.*). */
     private MediaSession proxy;
@@ -62,15 +74,14 @@ public class MediaListener extends NotificationListenerService
     private volatile android.graphics.Bitmap artBitmap;
     private volatile String artLoadedFor = "";
     private volatile long durMs;
-    private android.media.AudioTrack silentTrack;
-    private volatile boolean silentRunning;
-    private android.media.AudioManager audioManager;
-    private boolean proxyPublished;
+    private SilentAudio silentAudio;
     private String lastMetaSig = "";
     private int lastPushState = -1;
-    private long lastPushPos = -1;
+    private float lastPushSpeed;
+    private final PlaybackClock clock = new PlaybackClock();
     private volatile boolean forcePush;
-    private long lastPushWallMs;
+    /** いまの曲になった時刻。 */
+    private long trackSince;
     private int jumpGen;
     private int idleTicks;
     /** 通知を出したまま、再生していない状態が続いている回数。 */
@@ -80,8 +91,8 @@ public class MediaListener extends NotificationListenerService
     /** Счётчик смены обложки: без него sig не менялся при новой картинке того же трека. */
     private int artSeq;
     /** Удерживаем позицию после seek, пока плеер не догонит. */
-    private volatile long seekPos = -1;
-    private volatile long seekUntil;
+    private long seekPos = -1;
+    private long seekAt;
 
     private volatile List<Lrc.Line> lines;
     private volatile String trackKey = "";
@@ -91,25 +102,14 @@ public class MediaListener extends NotificationListenerService
 
     private int lastIndex = Integer.MIN_VALUE;
 
-    /** Принудительная переопубликация: заставляет SystemUI перечитать текст. */
-    private final Runnable invalidate = new Runnable() {
-        @Override
-        public void run() {
-            lastMetaSig = "";
-            forcePush = true;
-        }
-    };
-
     private final Runnable ticker = new Runnable() {
         @Override
         public void run() {
             try {
-                // Если плеер не найден - периодически перепривязываемся. Без этого
-                // после холодного старта приложение оставалось «мёртвым» до
-                // очистки данных.
                 if (controller == null) {
                     idleTicks++;
-                    if (idleTicks % 15 == 0) {
+                    // Список сессий приходит сам; повторяем только если подписка не удалась.
+                    if (!listening && idleTicks % 15 == 0) {
                         bindSessions();
                     }
                 } else {
@@ -199,13 +199,22 @@ public class MediaListener extends NotificationListenerService
     public void onListenerDisconnected() {
         super.onListenerDisconnected();
         LyricBridgeState.setConnected(false);
+        // システムに切られたときは、つなぎ直しを頼む。ユーザーがアクセスを切った場合は無視される。
+        try {
+            requestRebind(new ComponentName(this, MediaListener.class));
+        } catch (Throwable t) {
+            Log.w(TAG, "requestRebind", t);
+        }
     }
 
     private void bindSessions() {
         try {
             ComponentName cn = new ComponentName(this, MediaListener.class);
             sessionManager = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
-            sessionManager.addOnActiveSessionsChangedListener(this, cn);
+            if (!listening) {
+                sessionManager.addOnActiveSessionsChangedListener(this, cn);
+                listening = true;
+            }
             List<MediaController> list = sessionManager.getActiveSessions(cn);
             Log.i(TAG, "bindSessions ok, sessions=" + (list == null ? -1 : list.size()));
             onActiveSessionsChanged(list);
@@ -219,13 +228,19 @@ public class MediaListener extends NotificationListenerService
      * сессию «медийной» и текст пропадает. Ловим это и публикуем заново.
      */
     @Override
-    public void onNotificationRemoved(android.service.notification.StatusBarNotification sbn) {
+    public void onNotificationRemoved(android.service.notification.StatusBarNotification sbn,
+                                      RankingMap rankingMap, int reason) {
+        if (reason == REASON_APP_CANCEL || reason == REASON_APP_CANCEL_ALL) {
+            return; // 自分で消した
+        }
         try {
             if (sbn != null && getPackageName().equals(sbn.getPackageName())
                     && sbn.getId() == NOTIF_ID) {
                 posted = false;
                 lastIndex = Integer.MIN_VALUE;
                 lastMetaSig = "";
+                // 停止中に払われたら、再開時に歌詞も読み直させる
+                hiddenWhileStopped = true;
                 Log.i(TAG, "notification removed -> will repost");
             }
         } catch (Throwable ignored) {
@@ -239,70 +254,145 @@ public class MediaListener extends NotificationListenerService
         bindSessions();
     }
 
-    @Override
-    public void onActiveSessionsChanged(List<MediaController> controllers) {
-        MediaController picked = null;
-        if (controllers != null) {
-            String self = getPackageName();
-            java.util.Set<String> excluded = Prefs.excludedPackages(this);
-            for (MediaController c : controllers) {
-                if (c == null || c.getMetadata() == null) {
-                    continue;
-                }
-                // Нельзя читать собственную прокси-сессию: получится замыкание,
-                // где мы берём текст у себя же и больше никогда его не обновляем.
-                if (self.equals(c.getPackageName())) {
-                    continue;
-                }
-                Prefs.addSeenPackage(this, c.getPackageName());
-                // Приложения, исключённые пользователем (видео, подкасты и т. п.).
-                if (excluded.contains(c.getPackageName())) {
-                    continue;
-                }
-                picked = c;
-                break;
-            }
+    /**
+     * プレイヤー 1 つ分の見張り。
+     *
+     * OS は再生状態が変わっただけでは onActiveSessionsChanged を呼ばない。候補をすべて
+     * 見張っておかないと、別のアプリで再生を始めたことや、あとからメタデータが付いたことに気づけない。
+     */
+    private final class Watch extends MediaController.Callback {
+        final MediaController c;
+        boolean playing;
+        boolean hasMetadata;
+
+        Watch(MediaController c) {
+            this.c = c;
         }
-        if (picked == controller) {
-            return;
+
+        void start() {
+            c.registerCallback(this, handler);
+            playing = isPlaying(c.getPlaybackState());
+            hasMetadata = c.getMetadata() != null;
         }
-        if (controller != null) {
+
+        void stop() {
             try {
-                controller.unregisterCallback(callback);
+                c.unregisterCallback(this);
             } catch (Throwable ignored) {
             }
         }
-        controller = picked;
-        if (controller != null) {
-            controller.registerCallback(callback, handler);
-            onTrack(controller.getMetadata());
-        } else {
-            synchronized (this) {
-                fetchGen++; // ответ на старый запрос больше не нужен
-                lines = null;
-                lrcRaw = null;
-                baseRaw = null;
-                title = "";
-                artist = "";
-                trackKey = "";
-                trackId = "";
-                lyricsStatus = LyricsStatus.IDLE;
-            }
-            LyricBridgeState.clearTrack();
-        }
-    }
 
-    private final MediaController.Callback callback = new MediaController.Callback() {
         @Override
         public void onMetadataChanged(MediaMetadata metadata) {
-            onTrack(metadata);
+            boolean had = hasMetadata;
+            hasMetadata = metadata != null;
+            if (had != hasMetadata) {
+                pickController();
+            }
+            if (c == controller) {
+                onTrack(metadata);
+            }
+        }
+
+        @Override
+        public void onPlaybackStateChanged(PlaybackState state) {
+            boolean now = isPlaying(state);
+            if (now != playing) {
+                playing = now;
+                pickController();
+            }
         }
 
         @Override
         public void onSessionDestroyed() {
-            onActiveSessionsChanged(null);
+            watched.remove(c.getSessionToken());
+            stop();
+            pickController();
         }
-    };
+    }
+
+    @Override
+    public void onActiveSessionsChanged(List<MediaController> controllers) {
+        Map<MediaSession.Token, Watch> next = new LinkedHashMap<>();
+        if (controllers != null) {
+            String self = getPackageName();
+            for (MediaController c : controllers) {
+                // Нельзя читать собственную прокси-сессию: получится замыкание,
+                // где мы берём текст у себя же и больше никогда его не обновляем.
+                if (c == null || self.equals(c.getPackageName())) {
+                    continue;
+                }
+                // 同じセッションでも毎回新しい MediaController が届くので、トークンで見分ける
+                MediaSession.Token token = c.getSessionToken();
+                Watch w = watched.remove(token);
+                if (w == null) {
+                    w = new Watch(c);
+                    w.start();
+                }
+                next.put(token, w);
+            }
+        }
+        for (Watch gone : watched.values()) {
+            gone.stop();
+        }
+        watched = next;
+        pickController();
+    }
+
+    /** 歌詞を出すプレイヤーを選ぶ。再生中のものを優先し、いまのものはなるべく替えない。 */
+    private void pickController() {
+        java.util.Set<String> excluded = Prefs.excludedPackages(this);
+        Watch best = null;
+        int bestRank = -1;
+        for (Watch w : watched.values()) {
+            if (!w.hasMetadata) {
+                continue;
+            }
+            String pkg = w.c.getPackageName();
+            Prefs.addSeenPackage(this, pkg);
+            // Приложения, исключённые пользователем (видео, подкасты и т. п.).
+            if (excluded.contains(pkg)) {
+                continue;
+            }
+            int rank = (w.playing ? 2 : 0) + (w.c == controller ? 1 : 0);
+            if (rank > bestRank) {
+                best = w;
+                bestRank = rank;
+            }
+        }
+        setController(best == null ? null : best.c);
+    }
+
+    private void setController(MediaController next) {
+        if (next == controller) {
+            return;
+        }
+        boolean otherApp = controller == null || next == null
+                || !controller.getPackageName().equals(next.getPackageName());
+        controller = next;
+        seekPos = -1;
+        if (next != null) {
+            if (otherApp) {
+                trackKey = "";
+            }
+            lastPushState = -1;
+            clock.reset();
+            onTrack(next.getMetadata());
+            return;
+        }
+        synchronized (this) {
+            fetchGen++; // ответ на старый запрос больше не нужен
+            lines = null;
+            lrcRaw = null;
+            baseRaw = null;
+            title = "";
+            artist = "";
+            trackKey = "";
+            trackId = "";
+            lyricsStatus = LyricsStatus.IDLE;
+        }
+        LyricBridgeState.clearTrack();
+    }
 
     private void onTrack(MediaMetadata md) {
         if (md == null) {
@@ -334,12 +424,18 @@ public class MediaListener extends NotificationListenerService
             artBitmap = null;
             artLoadedFor = "";
         }
-        artUri = uri;
         if (bmp != null) {
-            artBitmap = bmp;
+            // 同じ画像が何度も届く。そのたびに公開し直すと歌詞がちらつく
+            if (artBitmap == null || !bmp.sameAs(artBitmap)) {
+                artBitmap = bmp;
+                artSeq++;
+            }
             artLoadedFor = uri;
-            artSeq++;
+        } else if (!uri.equals(artUri)) {
+            artBitmap = null; // URL だけが新しくなった。前の画像は使えない
+            artLoadedFor = "";
         }
+        artUri = uri;
 
         if (!newTrack) {
             return;
@@ -350,10 +446,11 @@ public class MediaListener extends NotificationListenerService
         // Смена трека: заставляем заново опубликовать PlaybackState,
         // иначе прогресс и строка текста остаются от предыдущего трека.
         lastPushState = -1;
-        lastPushPos = -1;
-        // Обнуляем время последней публикации: иначе детектор скачка позиции
+        // Сбрасываем часы: иначе детектор скачка позиции
         // примет смену трека за перезапуск и погасит панель текста.
-        lastPushWallMs = 0;
+        clock.reset();
+        trackSince = SystemClock.elapsedRealtime();
+        seekPos = -1;
         durMs = durLocal;
         long durSec = durLocal > 0 ? durLocal / 1000L : 0L;
         trackId = LyricsStore.trackId(a, t, durSec);
@@ -447,20 +544,17 @@ public class MediaListener extends NotificationListenerService
     }
 
     /**
-     * Перезапуск трека кнопкой "предыдущий": ведём себя ровно как при смене
-     * песни - сбрасываем текст, заново берём его из кэша и переопубликовываем
-     * метаданные с новым поколением.
+     * Перезапуск трека кнопкой "предыдущий" или перемотка: ключ трека тот же, поэтому
+     * SystemUI не пересоздаёт вьюху текста. Публикуем метаданные с новым поколением,
+     * как для новой песни. Сам текст уже загружен - заново его не ищем.
      */
     private void restartAsNewSong() {
         synchronized (this) {
-            lines = null;
-            lrcRaw = null;
             lastIndex = Integer.MIN_VALUE;
             lastMetaSig = "";
             jumpGen++;
             forcePush = true;
         }
-        fetchLyrics(artist, title, durMs > 0 ? durMs / 1000L : 0L);
     }
 
     /** Диагностика: печатает все ключи метаданных в logcat - так видно протокол плеера. */
@@ -498,49 +592,37 @@ public class MediaListener extends NotificationListenerService
         return null;
     }
 
-    private static String str(MediaMetadata md, String key) {        CharSequence cs = md.getText(key);
+    private static String str(MediaMetadata md, String key) {
+        CharSequence cs = md.getText(key);
         return cs == null ? "" : cs.toString().trim();
     }
 
     private synchronized void refresh() {
-        long posMs = 0L;
+        long now = SystemClock.elapsedRealtime();
         PlaybackState st = controller == null ? null : controller.getPlaybackState();
-        if (st != null) {
-            posMs = st.getPosition();
-            if (st.getState() == PlaybackState.STATE_PLAYING) {
-                long drift = SystemClock.elapsedRealtime() - st.getLastPositionUpdateTime();
-                // После долгой паузы drift огромный: позиция улетала вперёд и
-                // текст "не возобновлялся". Экстраполируем максимум 2 секунды.
-                if (drift < 0 || drift > 2000) {
-                    drift = 0;
-                }
-                posMs += (long) (drift * st.getPlaybackSpeed());
-            }
-        }
+        boolean playing = st != null && st.getState() == PlaybackState.STATE_PLAYING;
+        float speed = playing ? st.getPlaybackSpeed() : 0f;
+        // getPlaybackState() は OS が現在の位置に直して返すので、こちらで進める必要はない
+        long posMs = st == null ? 0L : Math.max(0L, st.getPosition());
 
         // Пока плеер не догнал seek, показываем позицию, куда перемотали.
-        long sp = seekPos;
-        if (sp >= 0) {
-            if (SystemClock.elapsedRealtime() < seekUntil) {
-                posMs = sp;
-                forcePush = true;
+        if (seekPos >= 0) {
+            if (now - seekAt < SEEK_HOLD_MS) {
+                posMs = seekPos + (long) ((now - seekAt) * speed);
             } else {
                 seekPos = -1;
             }
         }
 
-        // Скачок позиции при неизменном треке: кнопка предыдущий начинает
-        // песню заново, а также внешняя перемотка. Без этого текст и прогресс
-        // оставались на старом месте.
-        if (lastPushState == PlaybackState.STATE_PLAYING && lastPushWallMs > 0) {
-            long elapsed = SystemClock.elapsedRealtime() - lastPushWallMs;
-            long expected = lastPushPos + elapsed;
-            if (Math.abs(posMs - expected) > 3000) {
-                // Перезапуск трека кнопкой предыдущий: ключ трека тот же,
-                // поэтому SystemUI не пересоздаёт вьюху текста. Меняем MEDIA_ID
-                // и заставляем переопубликовать метаданные.
-                restartAsNewSong();
-            }
+        int state = playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
+        PlaybackClock.Drift drift = clock.check(posMs, now);
+        if (drift == PlaybackClock.Drift.RESTART && playing
+                && lastPushState == PlaybackState.STATE_PLAYING
+                && now - trackSince > TRACK_SETTLE_MS) {
+            // Скачок позиции при неизменном треке: кнопка предыдущий или внешняя перемотка.
+            restartAsNewSong();
+        } else if (drift != PlaybackClock.Drift.NONE) {
+            forcePush = true;
         }
 
         String line = null;
@@ -575,8 +657,20 @@ public class MediaListener extends NotificationListenerService
                 postNotification(head, sub);
             }
         }
-        if (Prefs.proxyEnabled(this)) {
-            publishProxy(line, posMs);
+
+        boolean push = forcePush || state != lastPushState || speed != lastPushSpeed;
+        if (push) {
+            forcePush = false;
+            lastPushState = state;
+            lastPushSpeed = speed;
+            clock.sync(posMs, speed, now);
+        }
+        if (!Prefs.proxyEnabled(this)) {
+            releaseProxy();
+        } else if (controller == null && (proxy == null || idleTicks >= IDLE_TICKS_BEFORE_PARK)) {
+            parkProxy();
+        } else {
+            publishProxy(line, posMs, push);
         }
     }
 
@@ -600,11 +694,21 @@ public class MediaListener extends NotificationListenerService
         }
     }
 
-    /** Создаёт медиасессию-двойник и пробрасывает управление реальному плееру. */
-    private void ensureProxy() {
+    /**
+     * Создаёт медиасессию-двойник и пробрасывает управление реальному плееру.
+     *
+     * @return true, если сессия только что создана или разбужена и ей нужны все данные заново
+     */
+    private boolean ensureProxy() {
         if (proxy != null) {
-            return;
+            if (proxy.isActive()) {
+                return false;
+            }
+            proxy.setActive(true);
+            lastMetaSig = "";
+            return true;
         }
+        lastMetaSig = "";
         proxy = new MediaSession(this, "LyricBridgeProxy");
         proxy.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS
                 | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
@@ -631,34 +735,16 @@ public class MediaListener extends NotificationListenerService
 
             @Override
             public void onSeekTo(long pos) {
-                if (controller != null) {
-                    controller.getTransportControls().seekTo(pos);
+                if (controller == null) {
+                    return;
                 }
-                // Заставляем сразу переопубликовать позицию, иначе ползунок
-                // откатывается на старое место.
-                forcePush = true;
-                // Держим новую позицию 1.5 с: следующий тик иначе перечитает
-                // ещё старое состояние Tidal и откатит текст назад.
-                seekPos = pos;
-                seekUntil = SystemClock.elapsedRealtime() + 1500;
-                // И немедленно ставим новую позицию в свою сессию: иначе текст
-                // остаётся на старой строке, пока Tidal не обновит состояние.
-                try {
-                    if (proxy != null) {
-                        int st = lastPushState >= 0 ? lastPushState : PlaybackState.STATE_PLAYING;
-                        float sp = st == PlaybackState.STATE_PLAYING ? 1f : 0f;
-                        proxy.setPlaybackState(new PlaybackState.Builder()
-                                .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
-                                        | PlaybackState.ACTION_PLAY_PAUSE
-                                        | PlaybackState.ACTION_SKIP_TO_NEXT
-                                        | PlaybackState.ACTION_SKIP_TO_PREVIOUS
-                                        | PlaybackState.ACTION_SEEK_TO)
-                                .setState(st, pos, sp)
-                                .build());
-                        lastPushPos = pos;
-                    }
-                } catch (Throwable ignored) {
-                }
+                controller.getTransportControls().seekTo(pos);
+                // Держим новую позицию 1.5 с: плеер ещё отдаёт старое состояние
+                // и откатил бы ползунок и текст назад. Публикуем её сразу и один раз.
+                seekPos = Math.max(0L, pos);
+                seekAt = SystemClock.elapsedRealtime();
+                restartAsNewSong();
+                refresh();
             }
 
             @Override
@@ -667,6 +753,30 @@ public class MediaListener extends NotificationListenerService
             }
         });
         proxy.setActive(true);
+        return true;
+    }
+
+    /**
+     * プレイヤーがいない間は代理セッションを休ませる。有効なままだと、
+     * イヤホンの再生ボタンをこちらが受け取ってしまい、何も起きない。
+     */
+    private void parkProxy() {
+        stopSilentAudio();
+        if (proxy != null && proxy.isActive()) {
+            proxy.setActive(false);
+        }
+    }
+
+    private void releaseProxy() {
+        stopSilentAudio();
+        if (proxy != null) {
+            try {
+                proxy.setActive(false);
+                proxy.release();
+            } catch (Throwable ignored) {
+            }
+            proxy = null;
+        }
     }
 
     private void fwd(int what) {
@@ -690,7 +800,7 @@ public class MediaListener extends NotificationListenerService
      * полный LRC - в ucar.media.metadata.LYRICS_WHOLE. Именно эти поля читает
      * оболочка ColorOS для экрана блокировки и AOD.
      */
-    private void publishProxy(String line, long posMs) {
+    private void publishProxy(String line, long posMs, boolean push) {
         String raw = lrcRaw;
         boolean hasLyrics = raw != null && !raw.trim().isEmpty();
         if (!hasLyrics) {
@@ -699,11 +809,11 @@ public class MediaListener extends NotificationListenerService
         // После перезапуска трека метаданные переопубликуются с невидимым
         // маркером (см. dispTitle) - SystemUI видит "новую песню" и заново
         // инициализирует слой текста.
-        ensureProxy();
+        push |= ensureProxy();
         String head = line != null && !line.isEmpty() ? line : title;
 
         String sig = trackKey + "\u0000" + (hasLyrics ? head : "-") + "\u0000"
-                + artLoadedFor + "\u0000" + (artBitmap != null) + "\u0000" + artSeq;
+                + artUri + "\u0000" + artLoadedFor + "\u0000" + (artBitmap != null) + "\u0000" + artSeq;
 
         if (!sig.equals(lastMetaSig)) {
             lastMetaSig = sig;
@@ -751,25 +861,16 @@ public class MediaListener extends NotificationListenerService
             Log.i(TAG, "PUB pos=" + posMs + " lyrics=" + hasLyrics + " head=" + head);
         }
 
-        PlaybackState st = controller == null ? null : controller.getPlaybackState();
-        int state = st != null && st.getState() == PlaybackState.STATE_PLAYING
-                ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED;
-
-        if (state != lastPushState || forcePush) {
-            lastPushState = state;
-            lastPushPos = posMs;
-            lastPushWallMs = SystemClock.elapsedRealtime();
-            forcePush = false;
+        if (push) {
             proxy.setPlaybackState(new PlaybackState.Builder()
                     .setActions(PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE
                             | PlaybackState.ACTION_PLAY_PAUSE | PlaybackState.ACTION_SKIP_TO_NEXT
                             | PlaybackState.ACTION_SKIP_TO_PREVIOUS | PlaybackState.ACTION_SEEK_TO)
-                    .setState(state, posMs, state == PlaybackState.STATE_PLAYING ? 1f : 0f)
+                    .setState(lastPushState, posMs, lastPushSpeed)
                     .build());
         }
-        proxyPublished = true;
 
-        if (state == PlaybackState.STATE_PLAYING) {
+        if (lastPushState == PlaybackState.STATE_PLAYING) {
             startSilentAudio();
         } else {
             stopSilentAudio();
@@ -818,8 +919,16 @@ public class MediaListener extends NotificationListenerService
                     in.close();
                     c.disconnect();
                     if (bm != null) {
-                        artBitmap = bm;
-                        artSeq++;
+                        handler.post(new Runnable() {
+                            @Override
+                            public void run() {
+                                // 読み込み中に曲が変わっていたら、別の曲の画像なので捨てる
+                                if (want.equals(artUri) && artBitmap == null) {
+                                    artBitmap = bm;
+                                    artSeq++;
+                                }
+                            }
+                        });
                         Log.i(TAG, "art loaded " + bm.getWidth() + "x" + bm.getHeight());
                     }
                 } catch (Throwable t) {
@@ -837,67 +946,83 @@ public class MediaListener extends NotificationListenerService
      * MAY_DUCK не останавливает Tidal, а лишь слегка приглушает его.
      */
     private void startSilentAudio() {
-        if (silentRunning) {
+        if (silentAudio != null && silentAudio.isAlive()) {
             return;
         }
         try {
-            audioManager = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
-            android.media.AudioAttributes attrs = new android.media.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
-                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
-                    .build();
-            android.media.AudioFormat fmt = new android.media.AudioFormat.Builder()
-                    .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
-                    .setSampleRate(8000)
-                    .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
-                    .build();
-            int min = android.media.AudioTrack.getMinBufferSize(8000,
-                    android.media.AudioFormat.CHANNEL_OUT_MONO,
-                    android.media.AudioFormat.ENCODING_PCM_16BIT);
-            silentTrack = new android.media.AudioTrack.Builder()
-                    .setAudioAttributes(attrs)
-                    .setAudioFormat(fmt)
-                    .setBufferSizeInBytes(Math.max(min, 8192))
-                    .setTransferMode(android.media.AudioTrack.MODE_STREAM)
-                    .build();
             // Фокус НЕ запрашиваем: он приглушал настоящий плеер (duck).
             // Тихий поток нужен только чтобы система видела активное аудио.
-            silentTrack.play();
-            silentRunning = true;
+            silentAudio = new SilentAudio();
+            silentAudio.start();
             Log.i(TAG, "silent audio started");
-            new Thread(new Runnable() {
-                @Override
-                public void run() {
-                    byte[] zeros = new byte[1024];
-                    while (silentRunning) {
-                        try {
-                            silentTrack.write(zeros, 0, zeros.length);
-                        } catch (Throwable t) {
-                            break;
-                        }
-                    }
-                }
-            }, "silent-audio").start();
         } catch (Throwable t) {
+            silentAudio = null;
             Log.w(TAG, "silent audio failed", t);
         }
     }
 
     private void stopSilentAudio() {
-        silentRunning = false;
-        try {
-            if (silentTrack != null) {
-                silentTrack.stop();
-                silentTrack.release();
-            }
-        } catch (Throwable ignored) {
+        if (silentAudio != null) {
+            silentAudio.end();
+            silentAudio = null;
         }
-        silentTrack = null;
-        try {
-            if (audioManager != null) {
-                // Ничего не отпускаем: фокус мы не брали.
+    }
+
+    /**
+     * 無音の再生 1 回分。トラックの解放まで自分のスレッドで済ませるので、
+     * 止めてすぐ始めても前の回と混ざらない。
+     */
+    private static final class SilentAudio extends Thread {
+        private static final int RATE = 8000;
+
+        private final android.media.AudioTrack track;
+        private volatile boolean running = true;
+
+        SilentAudio() {
+            super("silent-audio");
+            int min = android.media.AudioTrack.getMinBufferSize(RATE,
+                    android.media.AudioFormat.CHANNEL_OUT_MONO,
+                    android.media.AudioFormat.ENCODING_PCM_16BIT);
+            track = new android.media.AudioTrack.Builder()
+                    .setAudioAttributes(new android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_MEDIA)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build())
+                    .setAudioFormat(new android.media.AudioFormat.Builder()
+                            .setEncoding(android.media.AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(RATE)
+                            .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
+                            .build())
+                    .setBufferSizeInBytes(Math.max(min, 8192))
+                    .setTransferMode(android.media.AudioTrack.MODE_STREAM)
+                    .build();
+        }
+
+        @Override
+        public void run() {
+            try {
+                track.play();
+                byte[] zeros = new byte[1024];
+                while (running) {
+                    // 負の値はエラー（オーディオサーバーの再起動など）。抜ければ次の tick で作り直される
+                    if (track.write(zeros, 0, zeros.length) < 0) {
+                        break;
+                    }
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "silent audio", t);
+            } finally {
+                track.release();
             }
-        } catch (Throwable ignored) {
+        }
+
+        /** 書き込み待ちのスレッドは pause で起きて終わる。 */
+        void end() {
+            running = false;
+            try {
+                track.pause();
+            } catch (IllegalStateException ignored) {
+            }
         }
     }
 
@@ -1032,21 +1157,13 @@ public class MediaListener extends NotificationListenerService
             } catch (Throwable ignored) {
             }
         }
-        if (controller != null) {
-            try {
-                controller.unregisterCallback(callback);
-            } catch (Throwable ignored) {
-            }
+        for (Watch w : watched.values()) {
+            w.stop();
         }
-        if (proxy != null) {
-            try {
-                proxy.setActive(false);
-                proxy.release();
-            } catch (Throwable ignored) {
-            }
-            proxy = null;
-        }
-        stopSilentAudio();
+        watched.clear();
+        controller = null;
+        releaseProxy();
+        cancelNotification();
         super.onDestroy();
     }
 }

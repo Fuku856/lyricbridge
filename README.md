@@ -37,7 +37,7 @@ LyricBridge gets around this:
 | `MediaListener` | `NotificationListenerService`: watches sessions, fetches lyrics, publishes the proxy session and the notification |
 | `Lrc` | timestamped `.lrc` parser |
 | `LyricsApi` | lrclib client: exact lookup → field search → title search, with title and duration verification |
-| `LyricsRepository` | lookup order: your choice → cache → enabled sources (`LocalLrcProvider`, `LrclibProvider`) |
+| `LyricsRepository` | lookup order: your choice → enabled sources in your order (`LocalLrcProvider`, `LrclibProvider`); lrclib results are cached |
 | `LyricsStore` | lyrics cache and manual choices on disk |
 | `MainActivity` + `ui/` | Compose screens: setup, now playing, search, settings, about |
 

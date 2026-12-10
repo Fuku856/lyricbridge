@@ -110,6 +110,7 @@ private fun SourcesSection() {
         scope.launch {
             indexCount = withContext(Dispatchers.IO) { LocalLrcProvider.rescan(ctx) }
             scanning = false
+            LyricBridgeState.hooks?.reloadLyrics()
         }
     }
 
@@ -132,6 +133,7 @@ private fun SourcesSection() {
         if (j !in order.indices) return
         order = order.toMutableList().apply { add(j, removeAt(i)) }
         Prefs.setSourceOrder(ctx, order)
+        LyricBridgeState.hooks?.reloadLyrics()
     }
 
     SectionCard(stringResource(R.string.sources_title)) {
@@ -162,6 +164,7 @@ private fun SourcesSection() {
                     onCheckedChange = {
                         Prefs.setSourceEnabled(ctx, id, it)
                         enabled = enabled + (id to it)
+                        LyricBridgeState.hooks?.reloadLyrics()
                     },
                 )
             }
@@ -176,7 +179,7 @@ private fun SourcesSection() {
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { picker.launch(null) }) {
+                    OutlinedButton(onClick = { picker.launch(null) }, enabled = !scanning) {
                         Text(stringResource(if (tree == null) R.string.action_choose_folder else R.string.action_change_folder))
                     }
                     if (tree != null) {
@@ -194,10 +197,14 @@ private fun SourcesSection() {
                                 }
                             }
                             Prefs.setLocalTreeUri(ctx, null)
-                            LocalLrcProvider.clear(ctx)
                             tree = null
                             indexCount = null
-                        }) { Text(stringResource(R.string.action_remove)) }
+                            // 読み込み中だと終わるまで待つので、メインスレッドでは呼ばない
+                            scope.launch {
+                                withContext(Dispatchers.IO) { LocalLrcProvider.clear(ctx) }
+                                LyricBridgeState.hooks?.reloadLyrics()
+                            }
+                        }, enabled = !scanning) { Text(stringResource(R.string.action_remove)) }
                     }
                 }
             }

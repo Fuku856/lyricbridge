@@ -47,7 +47,10 @@ public final class LyricsStore {
     private final File manualDir;
 
     public LyricsStore(Context ctx) {
-        File base = ctx.getApplicationContext().getFilesDir();
+        this(ctx.getApplicationContext().getFilesDir());
+    }
+
+    LyricsStore(File base) {
         cacheDir = new File(base, "lyrics");
         manualDir = new File(base, "lyrics_manual");
     }

@@ -1,0 +1,69 @@
+package com.lyricbridge.app;
+
+import static org.junit.Assert.assertEquals;
+
+import com.lyricbridge.app.PlaybackClock.Drift;
+
+import org.junit.Test;
+
+/** 再生位置のずれの判定。 */
+public class PlaybackClockTest {
+
+    @Test
+    public void followsPlaybackSpeed() {
+        PlaybackClock c = new PlaybackClock();
+        c.sync(10_000, 1.5f, 0);
+        // 1 倍と決めつけると 60 秒で 30 秒ずれ、頭出しと誤判定していた
+        for (long t = 0; t <= 60_000; t += 400) {
+            assertEquals(Drift.NONE, c.check(10_000 + (long) (t * 1.5), t));
+        }
+    }
+
+    @Test
+    public void bigJumpIsRestart() {
+        PlaybackClock c = new PlaybackClock();
+        c.sync(60_000, 1f, 0);
+        assertEquals(Drift.RESTART, c.check(0, 400));
+        assertEquals(Drift.RESTART, c.check(63_500 + 400, 400));
+    }
+
+    @Test
+    public void smallDriftIsFixedOnlyWhenItLasts() {
+        PlaybackClock c = new PlaybackClock();
+        c.sync(0, 1f, 0);
+        assertEquals(Drift.NONE, c.check(1000 - 900, 1000)); // 遅れ始め
+        assertEquals(Drift.NONE, c.check(2000 - 200, 2000)); // すぐ戻れば無かったことに
+        assertEquals(Drift.NONE, c.check(3000 - 1200, 3000));
+        assertEquals(Drift.NONE, c.check(4000 - 1200, 4000));
+        assertEquals(Drift.RESYNC, c.check(4500 - 1200, 4500));
+    }
+
+    @Test
+    public void resyncIsRateLimited() {
+        PlaybackClock c = new PlaybackClock();
+        c.sync(0, 1f, 0);
+        c.check(0, 1000);
+        assertEquals(Drift.RESYNC, c.check(1500, 2500));
+        c.sync(1500, 1f, 2500);
+        c.check(1500, 3500);
+        assertEquals(Drift.NONE, c.check(3000, 5500));  // 前回から 3 秒
+        assertEquals(Drift.RESYNC, c.check(5000, 7600)); // 5 秒以上
+    }
+
+    @Test
+    public void pausedPositionStaysPut() {
+        PlaybackClock c = new PlaybackClock();
+        c.sync(30_000, 0f, 0);
+        assertEquals(Drift.NONE, c.check(30_000, 600_000));
+        assertEquals(Drift.RESTART, c.check(90_000, 600_400)); // 停止中のシーク
+    }
+
+    @Test
+    public void nothingToCompareBeforeFirstSync() {
+        PlaybackClock c = new PlaybackClock();
+        assertEquals(Drift.NONE, c.check(99_999, 1));
+        c.sync(0, 1f, 0);
+        c.reset();
+        assertEquals(Drift.NONE, c.check(99_999, 1));
+    }
+}
