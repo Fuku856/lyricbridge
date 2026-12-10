@@ -31,6 +31,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         // 言語を変えたあとに通知チャンネル名を付け直す
         MediaListener.createChannel(this)
+        ServiceGuard.schedule(this)
         savedInstanceState?.getString(KEY_SCREEN)?.let { name ->
             Screen.entries.firstOrNull { it.name == name }?.let { screen = it }
         }

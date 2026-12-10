@@ -30,7 +30,7 @@
     <string name="setup_battery_title">バッテリーの制限なし</string>
     <string name="setup_battery_desc">システムが LyricBridge をバックグラウンドで止めないようにします。</string>
     <string name="setup_autostart_title">自動起動（ColorOS）</string>
-    <string name="setup_autostart_desc">LyricBridge の自動起動とバックグラウンド動作を許可してください。アプリからは確認できないので、済んだら「完了にする」を押してください。</string>
+    <string name="setup_autostart_desc">LyricBridge の自動起動とバックグラウンド動作を許可してください。最近のアプリの画面でロックしておくと、さらに止まりにくくなります。アプリからは確認できないので、済んだら「完了にする」を押してください。</string>
 
     <string name="now_title">再生中</string>
     <string name="now_empty">再生中の曲はありません。お使いのプレイヤーで曲を再生してください。</string>
@@ -100,6 +100,13 @@
     <string name="proxy_title">歌詞をメディアセッションとして公開</string>
     <string name="proxy_desc">ColorOS に歌詞を表示させるための仕組みです。デバッグ用。</string>
     <string name="proxy_off_warning">オフの間はロック画面に歌詞が出ません。</string>
+    <string name="exit_title">前回アプリが止まったとき</string>
+    <string name="exit_stopped">ユーザーかシステムが停止（強制停止・クリーンアップなど）</string>
+    <string name="exit_low_memory">メモリ不足のため終了</string>
+    <string name="exit_crash">クラッシュまたは応答なし</string>
+    <string name="exit_updated">更新または再インストール</string>
+    <string name="exit_system">システムが終了</string>
+    <string name="exit_unknown">不明</string>
 
     <!-- 情報 -->
     <string name="about_title">このアプリについて</string>

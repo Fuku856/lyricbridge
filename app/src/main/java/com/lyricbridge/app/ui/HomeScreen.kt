@@ -10,7 +10,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
 import android.provider.Settings
-import android.service.notification.NotificationListenerService
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -75,6 +74,7 @@ import com.lyricbridge.app.LyricsStatus
 import com.lyricbridge.app.MediaListener
 import com.lyricbridge.app.Prefs
 import com.lyricbridge.app.R
+import com.lyricbridge.app.ServiceGuard
 import com.lyricbridge.app.ServiceState
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withTimeoutOrNull
@@ -88,22 +88,14 @@ private data class Setup(
 )
 
 private fun readSetup(ctx: Context): Setup {
-    val flat = Settings.Secure.getString(ctx.contentResolver, "enabled_notification_listeners")
     val pm = ctx.getSystemService(Context.POWER_SERVICE) as PowerManager
     return Setup(
-        listenerAccess = flat != null && flat.contains(ctx.packageName),
+        listenerAccess = ServiceGuard.hasAccess(ctx),
         notifPermission = Build.VERSION.SDK_INT < 33 ||
             ctx.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
         batteryOk = pm.isIgnoringBatteryOptimizations(ctx.packageName),
         autostartDone = Prefs.autostartConfirmed(ctx),
     )
-}
-
-private fun requestRebind(ctx: Context) {
-    try {
-        NotificationListenerService.requestRebind(ComponentName(ctx, MediaListener::class.java))
-    } catch (_: Throwable) {
-    }
 }
 
 /** ロック画面の歌詞は ColorOS（OPPO / OnePlus / realme）だけの機能。 */
@@ -125,8 +117,8 @@ fun HomeScreen(onNavigate: (Screen) -> Unit) {
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         setup = readSetup(ctx)
-        // ColorOS は再インストールや再起動のあと自分でつなぎ直さないので、開くたびに頼んでみる
-        if (setup.listenerAccess && !LyricBridgeState.current().connected) requestRebind(ctx)
+        // ColorOS は再インストールや再起動のあと自分でつなぎ直さないので、開くたびに確かめる
+        ServiceGuard.checkSoon(ctx)
     }
 
     Scaffold(
@@ -278,7 +270,7 @@ private fun SetupItems(setup: Setup, state: ServiceState, onChanged: () -> Unit)
     // 再接続：最大 3 秒待って、つながらなければ手順を表示する
     LaunchedEffect(rebind) {
         if (rebind != RebindPhase.Waiting) return@LaunchedEffect
-        requestRebind(ctx)
+        ServiceGuard.reconnect(ctx)
         val ok = withTimeoutOrNull(3000) {
             snapshotFlow { LyricBridgeState.state.value.connected }.first { it }
         }

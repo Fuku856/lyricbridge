@@ -3,6 +3,7 @@ package com.lyricbridge.app.ui
 import android.content.Intent
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.text.format.DateUtils
 import android.text.format.Formatter
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -51,6 +52,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import com.lyricbridge.app.LastExit
 import com.lyricbridge.app.LocalLrcProvider
 import com.lyricbridge.app.LyricBridgeState
 import com.lyricbridge.app.LyricsSource
@@ -399,6 +401,24 @@ private fun AdvancedSection() {
                     color = MaterialTheme.colorScheme.error,
                 )
             }
+        }
+        val exit by produceState<LastExit?>(null) {
+            value = withContext(Dispatchers.IO) { LastExit.read(ctx) }
+        }
+        exit?.let {
+            HorizontalDivider()
+            Text(stringResource(R.string.exit_title), style = MaterialTheme.typography.bodyLarge)
+            Text(
+                DateUtils.formatDateTime(
+                    ctx, it.atMs, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL,
+                ) + " · " + stringResource(it.reason),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                it.detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }
