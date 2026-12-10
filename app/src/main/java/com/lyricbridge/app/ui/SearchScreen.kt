@@ -7,31 +7,26 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.outlined.CloudOff
+import androidx.compose.material.icons.outlined.MusicNote
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -44,10 +39,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -58,6 +54,7 @@ import com.lyricbridge.app.LyricsRepository
 import com.lyricbridge.app.LyricsStore
 import com.lyricbridge.app.R
 import com.lyricbridge.app.ServiceState
+import com.lyricbridge.app.ui.theme.card
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
@@ -134,90 +131,75 @@ fun SearchScreen(onBack: () -> Unit) {
         }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.search_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+    AppScaffold(stringResource(R.string.search_title), onBack) {
+        item { TargetTrackHeader(target, state, repo, ::apply) }
+        val playing = state.toTrackRef()
+        if (target != null && playing != null && playing.id != target?.id) {
+            item {
+                TrackChangedCard(playing) {
+                    target = playing
+                    query = playing.query
+                    runSearch()
+                }
+            }
+        }
+        item {
+            TextField(
+                value = query,
+                onValueChange = { query = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                shape = CircleShape,
+                placeholder = { Text(stringResource(R.string.search_hint)) },
+                trailingIcon = {
+                    IconButton(onClick = { runSearch() }) {
+                        Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.action_search))
                     }
                 },
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { runSearch() }),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.card,
+                    unfocusedContainerColor = MaterialTheme.colorScheme.card,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                ),
             )
-        },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = padding.calculateTopPadding() + 8.dp,
-                bottom = padding.calculateBottomPadding() + 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item { TargetTrackHeader(target, state, repo, ::apply) }
-            val playing = state.toTrackRef()
-            if (target != null && playing != null && playing.id != target?.id) {
-                item {
-                    TrackChangedCard(playing) {
-                        target = playing
-                        query = playing.query
-                        runSearch()
-                    }
+        }
+        when (val r = result) {
+            SearchResult.Idle -> Unit
+            SearchResult.Loading -> item {
+                Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator()
                 }
             }
-            item {
-                OutlinedTextField(
-                    value = query,
-                    onValueChange = { query = it },
-                    modifier = Modifier.fillMaxWidth(),
-                    singleLine = true,
-                    label = { Text(stringResource(R.string.search_hint)) },
-                    trailingIcon = {
-                        IconButton(onClick = { runSearch() }) {
-                            Icon(Icons.Filled.Search, contentDescription = stringResource(R.string.action_search))
-                        }
-                    },
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { runSearch() }),
-                )
-            }
-            when (val r = result) {
-                SearchResult.Idle -> Unit
-                SearchResult.Loading -> item {
-                    Box(Modifier.fillMaxWidth().padding(32.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator()
-                    }
-                }
-                is SearchResult.Done -> {
-                    if (r.failed) {
-                        item { SearchFailed(onRetry = ::runSearch) }
-                    } else if (r.items.isEmpty()) {
-                        item {
-                            Text(
-                                stringResource(R.string.search_empty),
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(vertical = 16.dp),
-                            )
-                        }
-                    }
-                    items(r.items.size) { i ->
-                        val c = r.items[i]
-                        CandidateCard(
-                            c = c,
-                            wantSec = (target?.durationMs ?: 0) / 1000,
-                            expanded = expanded == i,
-                            canUse = target != null,
-                            onToggle = { expanded = if (expanded == i) null else i },
-                            onUse = {
-                                target?.id?.let { id ->
-                                    apply(id, { repo.store().writeManual(id, c.syncedLyrics) }, R.string.search_applied)
-                                }
-                            },
+            is SearchResult.Done -> {
+                if (r.failed) {
+                    item { SearchFailed(onRetry = ::runSearch) }
+                } else if (r.items.isEmpty()) {
+                    item {
+                        Text(
+                            stringResource(R.string.search_empty),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                         )
                     }
+                }
+                items(r.items.size) { i ->
+                    val c = r.items[i]
+                    CandidateCard(
+                        c = c,
+                        wantSec = (target?.durationMs ?: 0) / 1000,
+                        expanded = expanded == i,
+                        canUse = target != null,
+                        onToggle = { expanded = if (expanded == i) null else i },
+                        onUse = {
+                            target?.id?.let { id ->
+                                apply(id, { repo.store().writeManual(id, c.syncedLyrics) }, R.string.search_applied)
+                            }
+                        },
+                    )
                 }
             }
         }
@@ -227,21 +209,37 @@ fun SearchScreen(onBack: () -> Unit) {
 /** 通信できなかったとき。「見つからない」とは分けて伝える。 */
 @Composable
 private fun SearchFailed(onRetry: () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.search_error), style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = onRetry) { Text(stringResource(R.string.action_retry)) }
-        }
-    }
+    MessageCard(
+        Icons.Outlined.CloudOff,
+        MaterialTheme.colorScheme.error,
+        stringResource(R.string.search_error),
+        stringResource(R.string.action_retry),
+        onRetry,
+    )
 }
 
 /** 検索しているあいだに曲が変わったことを知らせる。 */
 @Composable
 private fun TrackChangedCard(playing: TrackRef, onSwitch: () -> Unit) {
-    Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer)) {
-        Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(stringResource(R.string.search_track_changed, playing.title), style = MaterialTheme.typography.bodyMedium)
-            Button(onClick = onSwitch) { Text(stringResource(R.string.action_search_this_track)) }
+    MessageCard(
+        Icons.Outlined.MusicNote,
+        MaterialTheme.colorScheme.primary,
+        stringResource(R.string.search_track_changed, playing.title),
+        stringResource(R.string.action_search_this_track),
+        onSwitch,
+    )
+}
+
+@Composable
+private fun MessageCard(icon: ImageVector, color: Color, text: String, action: String, onAction: () -> Unit) {
+    Group {
+        Row(Modifier.padding(RowPadding), verticalAlignment = Alignment.Top) {
+            IconBubble(icon, color)
+            HSpace(16)
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(text, style = MaterialTheme.typography.bodyMedium)
+                FilledTonalButton(onClick = onAction) { Text(action) }
+            }
         }
     }
 }
@@ -259,6 +257,7 @@ private fun TargetTrackHeader(
             stringResource(R.string.search_no_track),
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
         )
         return
     }
@@ -267,27 +266,36 @@ private fun TargetTrackHeader(
     val manual by produceState<LyricsStore.Entry?>(null, id, state.lyricsStatus, state.source) {
         value = withContext(Dispatchers.IO) { repo.store().readManual(id) }
     }
-    SectionCard(null) {
-        Text(stringResource(R.string.search_for), style = MaterialTheme.typography.labelLarge)
-        Text(target.title, style = MaterialTheme.typography.titleMedium)
-        val meta = listOfNotNull(
-            target.artist.takeIf { it.isNotEmpty() },
-            (target.durationMs / 1000).takeIf { it > 0 }?.let { formatDuration(it) },
-        ).joinToString(" · ")
-        if (meta.isNotEmpty()) Text(meta, style = MaterialTheme.typography.bodyMedium)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (manual != null) {
-                OutlinedButton(onClick = {
-                    apply(id, {
-                        repo.store().clearManual(id)
-                        repo.store().clearCache(id)
-                    }, R.string.search_reverted)
-                }) { Text(stringResource(R.string.action_revert_auto)) }
+    Group(stringResource(R.string.search_for)) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            val meta = listOfNotNull(
+                target.artist.takeIf { it.isNotEmpty() },
+                (target.durationMs / 1000).takeIf { it > 0 }?.let { formatDuration(it) },
+            ).joinToString(" · ")
+            Column {
+                Text(target.title, style = MaterialTheme.typography.titleMedium)
+                if (meta.isNotEmpty()) {
+                    Text(
+                        meta,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
             }
-            if (manual?.disabled != true) {
-                OutlinedButton(onClick = {
-                    apply(id, { repo.store().markNoLyrics(id) }, R.string.search_marked_none)
-                }) { Text(stringResource(R.string.action_mark_no_lyrics)) }
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (manual != null) {
+                    FilledTonalButton(onClick = {
+                        apply(id, {
+                            repo.store().clearManual(id)
+                            repo.store().clearCache(id)
+                        }, R.string.search_reverted)
+                    }) { Text(stringResource(R.string.action_revert_auto)) }
+                }
+                if (manual?.disabled != true) {
+                    FilledTonalButton(onClick = {
+                        apply(id, { repo.store().markNoLyrics(id) }, R.string.search_marked_none)
+                    }) { Text(stringResource(R.string.action_mark_no_lyrics)) }
+                }
             }
         }
     }
@@ -302,19 +310,22 @@ private fun CandidateCard(
     onToggle: () -> Unit,
     onUse: () -> Unit,
 ) {
-    OutlinedCard(Modifier.fillMaxWidth().animateContentSize().clickable(onClick = onToggle)) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(c.trackName.ifEmpty { "?" }, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+    Group {
+        Column(
+            Modifier.fillMaxWidth().clickable(onClick = onToggle).animateContentSize().padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(c.trackName.ifEmpty { "?" }, style = MaterialTheme.typography.titleMedium)
             val meta = listOf(c.artistName, c.albumName).filter { it.isNotEmpty() }.joinToString(" · ")
             if (meta.isNotEmpty()) {
-                Text(meta, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(meta, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Badge(sourceLabel(c.source), MaterialTheme.colorScheme.surfaceVariant)
+                Badge(sourceLabel(c.source), MaterialTheme.colorScheme.onSurfaceVariant)
                 if (c.isSynced) {
                     Badge(stringResource(R.string.badge_synced))
                 } else {
-                    Badge(stringResource(R.string.badge_unsynced), MaterialTheme.colorScheme.errorContainer)
+                    Badge(stringResource(R.string.badge_unsynced), MaterialTheme.colorScheme.error)
                 }
                 if (c.durationSec > 0) {
                     val diff = if (wantSec > 0) c.durationSec - wantSec else null

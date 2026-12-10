@@ -10,7 +10,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import com.lyricbridge.app.ui.AboutScreen
 import com.lyricbridge.app.ui.HomeScreen
 import com.lyricbridge.app.ui.Screen
 import com.lyricbridge.app.ui.ScreenHost
@@ -18,7 +17,7 @@ import com.lyricbridge.app.ui.SearchScreen
 import com.lyricbridge.app.ui.SettingsScreen
 import com.lyricbridge.app.ui.theme.LyricBridgeTheme
 
-/** 画面は 4 枚だけなので、ナビゲーションライブラリは使わず状態で切り替える。 */
+/** 画面は 3 枚だけなので、ナビゲーションライブラリは使わず状態で切り替える。 */
 class MainActivity : ComponentActivity() {
 
     private var screen by mutableStateOf(Screen.Home)
@@ -44,7 +43,6 @@ class MainActivity : ComponentActivity() {
                         Screen.Home -> HomeScreen(onNavigate = { screen = it })
                         Screen.Search -> key(searchRequest) { SearchScreen(onBack = back) }
                         Screen.Settings -> SettingsScreen(onBack = back)
-                        Screen.About -> AboutScreen(onBack = back)
                     }
                 }
             }

@@ -40,7 +40,7 @@ LyricBridge gets around this:
 | `LyricsApi` | lrclib client: exact lookup → field search → title search, with title and duration verification |
 | `LyricsRepository` | lookup order: your choice → enabled sources in your order (`LocalLrcProvider`, `LrclibProvider`); lrclib results are cached |
 | `LyricsStore` | lyrics cache and manual choices on disk |
-| `MainActivity` + `ui/` | Compose screens: setup, now playing, search, settings, about |
+| `MainActivity` + `ui/` | Compose screens: setup, now playing, search, settings |
 
 Things discovered the hard way:
 
@@ -91,7 +91,7 @@ app/src/main/
   AndroidManifest.xml
   java/com/lyricbridge/app/
     MainActivity.kt        Compose host
-    ui/                    screens (Home, Search, Settings, About) and theme
+    ui/                    screens (Home, Search, Settings) and theme
     LyricBridgeState.kt    state shared between the service and the screens
     Prefs.kt               settings
     MediaListener.java     core: sessions, lyrics, proxy session, notification

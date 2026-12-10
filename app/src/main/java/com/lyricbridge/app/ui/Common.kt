@@ -8,26 +8,43 @@ import android.graphics.drawable.Drawable
 import android.net.Uri
 import android.os.SystemClock
 import android.widget.Toast
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.Card
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.produceState
@@ -36,15 +53,16 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -56,13 +74,14 @@ import com.lyricbridge.app.LyricsStatus
 import com.lyricbridge.app.PlaybackClock
 import com.lyricbridge.app.R
 import com.lyricbridge.app.ServiceState
+import com.lyricbridge.app.ui.theme.card
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /** 画面の種類。 */
-enum class Screen { Home, Search, Settings, About }
+enum class Screen { Home, Search, Settings }
 
 /** 外部の画面を開く。開けなければ短く知らせる。 */
 fun Context.startSafely(intent: Intent): Boolean = try {
@@ -136,33 +155,131 @@ fun statusLabel(status: LyricsStatus): String = when (status) {
     LyricsStatus.DISABLED -> stringResource(R.string.lyrics_disabled)
 }
 
-/** 見出し付きのカード。 */
+private val CardShape = RoundedCornerShape(20.dp)
+
+/** 行の余白。[Group] の中の行はこれを付ける。 */
+val RowPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp)
+
+/** どの画面にも共通の、ツールバーと縦に並ぶ中身。[onBack] があれば「戻る」を出す。 */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun SectionCard(
-    title: String?,
-    modifier: Modifier = Modifier,
+fun AppScaffold(
+    title: String,
+    onBack: (() -> Unit)? = null,
+    actions: @Composable RowScope.() -> Unit = {},
+    content: LazyListScope.() -> Unit,
+) {
+    val list = rememberLazyListState()
+    val scrolled by remember { derivedStateOf { list.canScrollBackward } }
+    Scaffold(
+        topBar = {
+            Column {
+                TopAppBar(
+                    title = { Text(title) },
+                    navigationIcon = {
+                        if (onBack != null) {
+                            IconButton(onClick = onBack) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
+                            }
+                        }
+                    },
+                    actions = actions,
+                )
+                HorizontalDivider(color = if (scrolled) MaterialTheme.colorScheme.outlineVariant else Color.Transparent)
+            }
+        },
+    ) { padding ->
+        LazyColumn(
+            state = list,
+            modifier = Modifier.fillMaxSize(),
+            contentPadding = PaddingValues(
+                start = 16.dp,
+                end = 16.dp,
+                top = padding.calculateTopPadding() + 8.dp,
+                bottom = padding.calculateBottomPadding() + 24.dp,
+            ),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            content = content,
+        )
+    }
+}
+
+/** 角丸の面にまとめた行。見出しは上、補足は下に、面の外へ出す。 */
+@Composable
+fun Group(
+    title: String? = null,
+    note: String? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    Card(modifier = modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (title != null) {
-                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            }
-            content()
+    Column(Modifier.fillMaxWidth()) {
+        if (title != null) {
+            Text(
+                title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier
+                    .padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 10.dp)
+                    .semantics { heading() },
+            )
         }
+        Surface(Modifier.fillMaxWidth(), shape = CardShape, color = MaterialTheme.colorScheme.card) {
+            Column(content = content)
+        }
+        if (note != null) {
+            Text(
+                note,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
+            )
+        }
+    }
+}
+
+/** [Group] の行のあいだの線。 */
+@Composable
+fun GroupDivider() = HorizontalDivider(
+    Modifier.padding(horizontal = 16.dp),
+    color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.6f),
+)
+
+/** 行の題名と、その下の小さな説明。 */
+@Composable
+fun RowText(title: String, desc: String?, modifier: Modifier = Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(title, style = MaterialTheme.typography.bodyLarge)
+        if (!desc.isNullOrEmpty()) {
+            Text(
+                desc,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/** 淡い丸の上に置いたアイコン。 */
+@Composable
+fun IconBubble(icon: ImageVector, color: Color = MaterialTheme.colorScheme.primary) {
+    Box(
+        Modifier.size(44.dp).background(color.copy(alpha = 0.14f), CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = color)
     }
 }
 
 /** 小さなラベル（取得元や「同期あり」など）。 */
 @Composable
-fun Badge(text: String, container: Color = MaterialTheme.colorScheme.secondaryContainer) {
-    Surface(color = container, shape = MaterialTheme.shapes.small) {
-        Text(
-            text,
-            style = MaterialTheme.typography.labelMedium,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-        )
-    }
+fun Badge(text: String, color: Color = MaterialTheme.colorScheme.primary) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelMedium,
+        color = color,
+        modifier = Modifier
+            .background(color.copy(alpha = 0.14f), CircleShape)
+            .padding(horizontal = 10.dp, vertical = 4.dp),
+    )
 }
 
 private val StepPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
@@ -212,11 +329,11 @@ fun SwitchRow(
         Modifier
             .fillMaxWidth()
             .toggleable(value = checked, role = Role.Switch, onValueChange = onCheckedChange)
-            .padding(vertical = 4.dp),
+            .padding(RowPadding),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         content()
-        HSpace()
+        HSpace(16)
         Switch(checked = checked, onCheckedChange = null)
     }
 }

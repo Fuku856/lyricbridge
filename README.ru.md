@@ -40,7 +40,7 @@ LyricBridge обходит это так:
 | `LyricsApi` | клиент lrclib: точный запрос → поиск по полям → поиск по названию, с проверкой совпадения названия и длительности |
 | `LyricsRepository` | порядок поиска: ручной выбор → включённые источники по порядку (`LocalLrcProvider`, `LrclibProvider`); ответы lrclib кэшируются |
 | `LyricsStore` | кэш и ручной выбор на диске |
-| `MainActivity` + `ui/` | экраны на Compose: настройка, сейчас играет, поиск, настройки, о приложении |
+| `MainActivity` + `ui/` | экраны на Compose: настройка, сейчас играет, поиск, настройки |
 
 Особенности, найденные опытным путём:
 
@@ -91,7 +91,7 @@ app/src/main/
   AndroidManifest.xml
   java/com/lyricbridge/app/
     MainActivity.kt        хост Compose
-    ui/                    экраны (Home, Search, Settings, About) и тема
+    ui/                    экраны (Home, Search, Settings) и тема
     LyricBridgeState.kt    общее состояние службы и экранов
     Prefs.kt               настройки
     MediaListener.java     ядро: сессии, текст, прокси-сессия, уведомление

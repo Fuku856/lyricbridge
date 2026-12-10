@@ -9,32 +9,26 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
-import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -65,34 +59,13 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.settings_title)) },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
-                    }
-                },
-            )
-        },
-    ) { padding ->
-        LazyColumn(
-            modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(
-                start = 16.dp,
-                end = 16.dp,
-                top = padding.calculateTopPadding() + 8.dp,
-                bottom = padding.calculateBottomPadding() + 24.dp,
-            ),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            item { SourcesSection() }
-            item { TimingSection() }
-            item { AppsSection() }
-            item { CacheSection() }
-            item { AdvancedSection() }
-        }
+    AppScaffold(stringResource(R.string.settings_title), onBack) {
+        item { SourcesSection() }
+        item { TimingSection() }
+        item { AppsSection() }
+        item { CacheSection() }
+        item { AdvancedSection() }
+        item { AboutSection() }
     }
 }
 
@@ -139,14 +112,9 @@ private fun SourcesSection() {
         LyricBridgeState.hooks?.reloadLyrics()
     }
 
-    SectionCard(stringResource(R.string.sources_title)) {
-        Text(
-            stringResource(R.string.sources_desc),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    Group(stringResource(R.string.sources_title), note = stringResource(R.string.sources_desc)) {
         order.forEachIndexed { index, id ->
-            if (index > 0) HorizontalDivider()
+            if (index > 0) GroupDivider()
             val label = sourceLabel(id)
             SwitchRow(
                 checked = enabled[id] == true,
@@ -156,58 +124,66 @@ private fun SourcesSection() {
                     LyricBridgeState.hooks?.reloadLyrics()
                 },
             ) {
-                Column(Modifier.weight(1f)) {
-                    Text(label, style = MaterialTheme.typography.bodyLarge)
-                    Text(
-                        stringResource(if (id == LyricsSource.LOCAL) R.string.source_local_desc else R.string.source_lrclib_desc),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                RowText(
+                    label,
+                    stringResource(if (id == LyricsSource.LOCAL) R.string.source_local_desc else R.string.source_lrclib_desc),
+                    Modifier.weight(1f),
+                )
+                // 動かせる向きだけを出す
+                if (index > 0) {
+                    IconButton(onClick = { move(id, -1) }) {
+                        Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.cd_move_up, label))
+                    }
                 }
-                IconButton(onClick = { move(id, -1) }, enabled = index > 0) {
-                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = stringResource(R.string.cd_move_up, label))
-                }
-                IconButton(onClick = { move(id, 1) }, enabled = index < order.size - 1) {
-                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.cd_move_down, label))
+                if (index < order.size - 1) {
+                    IconButton(onClick = { move(id, 1) }) {
+                        Icon(Icons.Filled.KeyboardArrowDown, contentDescription = stringResource(R.string.cd_move_down, label))
+                    }
                 }
             }
             if (id == LyricsSource.LOCAL) {
                 val folder = tree?.let { folderName(it) }
-                Text(
-                    when {
-                        folder == null -> stringResource(R.string.local_no_folder)
-                        scanning -> stringResource(R.string.local_scanning, folder)
-                        else -> stringResource(R.string.local_folder, folder, indexCount ?: 0)
-                    },
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { picker.launch(null) }, enabled = !scanning) {
-                        Text(stringResource(if (tree == null) R.string.action_choose_folder else R.string.action_change_folder))
-                    }
-                    if (tree != null) {
-                        OutlinedButton(onClick = { rescan() }, enabled = !scanning) {
-                            if (scanning) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
-                            else Text(stringResource(R.string.action_rescan))
+                Column(
+                    Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    Text(
+                        when {
+                            folder == null -> stringResource(R.string.local_no_folder)
+                            scanning -> stringResource(R.string.local_scanning, folder)
+                            else -> stringResource(R.string.local_folder, folder, indexCount ?: 0)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        FilledTonalButton(onClick = { picker.launch(null) }, enabled = !scanning) {
+                            Text(stringResource(if (tree == null) R.string.action_choose_folder else R.string.action_change_folder))
                         }
-                        TextButton(onClick = {
-                            tree?.let { t ->
-                                try {
-                                    ctx.contentResolver.releasePersistableUriPermission(
-                                        Uri.parse(t), Intent.FLAG_GRANT_READ_URI_PERMISSION,
-                                    )
-                                } catch (_: SecurityException) {
+                        if (tree != null) {
+                            FilledTonalButton(onClick = { rescan() }, enabled = !scanning) {
+                                if (scanning) CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                else Text(stringResource(R.string.action_rescan))
+                            }
+                            TextButton(onClick = {
+                                tree?.let { t ->
+                                    try {
+                                        ctx.contentResolver.releasePersistableUriPermission(
+                                            Uri.parse(t), Intent.FLAG_GRANT_READ_URI_PERMISSION,
+                                        )
+                                    } catch (_: SecurityException) {
+                                    }
                                 }
-                            }
-                            Prefs.setLocalTreeUri(ctx, null)
-                            tree = null
-                            indexCount = null
-                            // 読み込み中だと終わるまで待つので、メインスレッドでは呼ばない
-                            scope.launch {
-                                withContext(Dispatchers.IO) { LocalLrcProvider.clear(ctx) }
-                                LyricBridgeState.hooks?.reloadLyrics()
-                            }
-                        }, enabled = !scanning) { Text(stringResource(R.string.action_remove)) }
+                                Prefs.setLocalTreeUri(ctx, null)
+                                tree = null
+                                indexCount = null
+                                // 読み込み中だと終わるまで待つので、メインスレッドでは呼ばない
+                                scope.launch {
+                                    withContext(Dispatchers.IO) { LocalLrcProvider.clear(ctx) }
+                                    LyricBridgeState.hooks?.reloadLyrics()
+                                }
+                            }, enabled = !scanning) { Text(stringResource(R.string.action_remove)) }
+                        }
                     }
                 }
             }
@@ -228,16 +204,13 @@ private fun folderName(tree: String): String = try {
 private fun TimingSection() {
     val ctx = LocalContext.current
     var value by remember { mutableIntStateOf(Prefs.globalOffsetMs(ctx)) }
-    SectionCard(stringResource(R.string.timing_global_title)) {
-        Text(
-            stringResource(R.string.timing_global_desc),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        OffsetStepper(value) {
-            value = it
-            Prefs.setGlobalOffsetMs(ctx, it)
-            LyricBridgeState.hooks?.reapplyOffset()
+    Group(stringResource(R.string.timing_global_title), note = stringResource(R.string.timing_global_desc)) {
+        Box(Modifier.padding(16.dp)) {
+            OffsetStepper(value) {
+                value = it
+                Prefs.setGlobalOffsetMs(ctx, it)
+                LyricBridgeState.hooks?.reapplyOffset()
+            }
         }
     }
 }
@@ -258,16 +231,16 @@ private fun AppsSection() {
         }
     }
     var excluded by remember { mutableStateOf(Prefs.excludedPackages(ctx)) }
-    SectionCard(stringResource(R.string.apps_title)) {
-        Text(
-            stringResource(R.string.apps_desc),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+    Group(stringResource(R.string.apps_title), note = stringResource(R.string.apps_desc)) {
         if (apps?.isEmpty() == true) {
-            Text(stringResource(R.string.apps_empty), style = MaterialTheme.typography.bodyMedium)
+            Text(
+                stringResource(R.string.apps_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(RowPadding),
+            )
         }
-        apps?.forEach { app ->
+        apps?.forEachIndexed { index, app ->
+            if (index > 0) GroupDivider()
             SwitchRow(
                 checked = app.pkg !in excluded,
                 onCheckedChange = { on ->
@@ -277,15 +250,12 @@ private fun AppsSection() {
                 },
             ) {
                 if (app.icon != null) {
-                    Image(app.icon, contentDescription = null, modifier = Modifier.size(32.dp))
+                    Image(app.icon, contentDescription = null, modifier = Modifier.size(36.dp))
                 } else {
-                    Spacer(Modifier.size(32.dp))
+                    Spacer(Modifier.size(36.dp))
                 }
-                HSpace(12)
-                Column(Modifier.weight(1f)) {
-                    Text(app.label, style = MaterialTheme.typography.bodyLarge)
-                    Text(app.pkg, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
+                HSpace(16)
+                RowText(app.label, app.pkg, Modifier.weight(1f))
             }
         }
     }
@@ -310,32 +280,21 @@ private fun CacheSection() {
     }
     LaunchedEffect(Unit) { reload() }
 
-    SectionCard(stringResource(R.string.cache_title)) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(
-                    R.string.cache_auto,
-                    cache?.count ?: 0,
-                    Formatter.formatShortFileSize(ctx, cache?.bytes ?: 0),
-                ),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f),
-            )
+    Group(stringResource(R.string.cache_title)) {
+        DeletableRow(
+            stringResource(
+                R.string.cache_auto,
+                cache?.count ?: 0,
+                Formatter.formatShortFileSize(ctx, cache?.bytes ?: 0),
+            ),
             // 0 曲でも「見つからなかった」の記録は残っているので、消せるようにしておく
-            TextButton(onClick = { confirm = ClearTarget.Cache }, enabled = cache != null) {
-                Text(stringResource(R.string.action_delete))
-            }
-        }
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(
-                stringResource(R.string.cache_manual, manual?.count ?: 0),
-                style = MaterialTheme.typography.bodyMedium,
-                modifier = Modifier.weight(1f),
-            )
-            TextButton(onClick = { confirm = ClearTarget.Manual }, enabled = (manual?.count ?: 0) > 0) {
-                Text(stringResource(R.string.action_delete))
-            }
-        }
+            enabled = cache != null,
+        ) { confirm = ClearTarget.Cache }
+        GroupDivider()
+        DeletableRow(
+            stringResource(R.string.cache_manual, manual?.count ?: 0),
+            enabled = (manual?.count ?: 0) > 0,
+        ) { confirm = ClearTarget.Manual }
     }
 
     confirm?.let { target ->
@@ -368,13 +327,24 @@ private fun CacheSection() {
     }
 }
 
+@Composable
+private fun DeletableRow(text: String, enabled: Boolean, onDelete: () -> Unit) {
+    Row(
+        Modifier.padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(text, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.weight(1f))
+        TextButton(onClick = onDelete, enabled = enabled) { Text(stringResource(R.string.action_delete)) }
+    }
+}
+
 // ---- 詳細 ----
 
 @Composable
 private fun AdvancedSection() {
     val ctx = LocalContext.current
     var proxy by remember { mutableStateOf(Prefs.proxyEnabled(ctx)) }
-    SectionCard(stringResource(R.string.advanced_title)) {
+    Group(stringResource(R.string.advanced_title)) {
         SwitchRow(
             checked = proxy,
             onCheckedChange = {
@@ -383,18 +353,14 @@ private fun AdvancedSection() {
                 LyricBridgeState.hooks?.refreshSessions()
             },
         ) {
-            Column(Modifier.weight(1f)) {
-                Text(stringResource(R.string.proxy_title), style = MaterialTheme.typography.bodyLarge)
-                Text(
-                    stringResource(R.string.proxy_desc),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            RowText(stringResource(R.string.proxy_title), stringResource(R.string.proxy_desc), Modifier.weight(1f))
         }
         if (!proxy) {
-            Row(verticalAlignment = Alignment.Top) {
-                Icon(Icons.Filled.Warning, contentDescription = null, tint = MaterialTheme.colorScheme.error)
+            Row(
+                Modifier.padding(start = 16.dp, end = 16.dp, bottom = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Outlined.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.error)
                 HSpace()
                 Text(
                     stringResource(R.string.proxy_off_warning),
@@ -407,18 +373,14 @@ private fun AdvancedSection() {
             value = withContext(Dispatchers.IO) { LastExit.read(ctx) }
         }
         exit?.let {
-            HorizontalDivider()
-            Text(stringResource(R.string.exit_title), style = MaterialTheme.typography.bodyLarge)
-            Text(
-                DateUtils.formatDateTime(
-                    ctx, it.atMs, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL,
-                ) + " · " + stringResource(it.reason),
-                style = MaterialTheme.typography.bodyMedium,
+            GroupDivider()
+            val time = DateUtils.formatDateTime(
+                ctx, it.atMs, DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_SHOW_TIME or DateUtils.FORMAT_ABBREV_ALL,
             )
-            Text(
-                it.detail,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            RowText(
+                stringResource(R.string.exit_title),
+                time + " · " + stringResource(it.reason) + "\n" + it.detail,
+                Modifier.fillMaxWidth().padding(RowPadding),
             )
         }
     }
