@@ -35,6 +35,7 @@ LyricBridge gets around this:
 | Component | Role |
 |---|---|
 | `MediaListener` | `NotificationListenerService`: watches sessions, fetches lyrics, publishes the proxy session and the notification |
+| `ServiceGuard` | reconnects the listener after a drop, a reboot or an update, and checks it every 30 minutes |
 | `Lrc` | timestamped `.lrc` parser |
 | `LyricsApi` | lrclib client: exact lookup → field search → title search, with title and duration verification |
 | `LyricsRepository` | lookup order: your choice → enabled sources in your order (`LocalLrcProvider`, `LrclibProvider`); lrclib results are cached |
@@ -58,7 +59,7 @@ Things discovered the hard way:
 3. Allow **notifications**.
 4. Play a track in any player and lock the screen.
 
-The home screen shows a checklist of what is still missing. If the service is not connected, press **Reconnect**: ColorOS does not rebind the listener by itself after a reinstall or reboot, and if reconnecting fails the app tells you which switch to toggle.
+The home screen shows a checklist of what is still missing. The app reconnects the service by itself when the system drops it (Android 14+). If it still shows as not connected, press **Reconnect**; if that fails, the app tells you which switch to toggle. When and why the app was last stopped is shown under **Settings → Advanced**.
 
 If the lyrics are wrong or missing, use **Search lyrics** on the home screen (or in the notification). If they are early or late, use **Timing**.
 
@@ -94,6 +95,7 @@ app/src/main/
     LyricBridgeState.kt    state shared between the service and the screens
     Prefs.kt               settings
     MediaListener.java     core: sessions, lyrics, proxy session, notification
+    ServiceGuard.java      keeps the listener connected
     LyricsRepository.java  lookup order
     LyricsStore.java       cache and manual choices
     LocalLrcProvider.java  .lrc files from a chosen folder

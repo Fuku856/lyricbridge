@@ -162,7 +162,11 @@ public final class LocalLrcProvider implements LyricsProvider {
         if (artistKnown && !TrackNames.artistMatches(e.artist, artist)) {
             return false;
         }
-        return durationSec <= 0 || e.lengthSec <= 0 || Math.abs(e.lengthSec - durationSec) <= 5;
+        if (durationSec > 0 && e.lengthSec > 0) {
+            return Math.abs(e.lengthSec - durationSec) <= 5;
+        }
+        // 曲名しか手がかりがないとき、「Love.lrc」を「Love Story」に当てない
+        return artistKnown || TrackNames.sameTitle(e.title, title);
     }
 
     /** 検索語をスペースで区切り、すべてがアーティスト・曲名・ファイル名のどこかに含まれること。 */

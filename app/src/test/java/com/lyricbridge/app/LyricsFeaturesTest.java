@@ -126,6 +126,15 @@ public class LyricsFeaturesTest {
     }
 
     @Test
+    public void partialTitleNeedsArtistOrLength() {
+        LocalLrcProvider.Entry e = LocalLrcProvider.fromFileName("u", "Love.lrc");
+        assertFalse(LocalLrcProvider.matches(e, "Taylor Swift", "Love Story", 235));
+        assertTrue(LocalLrcProvider.matches(e, "Taylor Swift", "Love (Remastered)", 235));
+        e.lengthSec = 235;
+        assertTrue(LocalLrcProvider.matches(e, "Taylor Swift", "Love Story", 235));
+    }
+
+    @Test
     public void queryMatchesAllWords() {
         LocalLrcProvider.Entry e = LocalLrcProvider.fromFileName("u", "YOASOBI - 夜に駆ける.lrc");
         assertTrue(LocalLrcProvider.matchesQuery(e, "yoasobi 夜に"));

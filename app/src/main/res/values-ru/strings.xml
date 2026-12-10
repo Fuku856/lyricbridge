@@ -30,7 +30,7 @@
     <string name="setup_battery_title">Без ограничений батареи</string>
     <string name="setup_battery_desc">Не даёт системе закрывать LyricBridge в фоне.</string>
     <string name="setup_autostart_title">Автозапуск (ColorOS)</string>
-    <string name="setup_autostart_desc">Разрешите LyricBridge автозапуск и работу в фоне. Приложение не может это проверить — отметьте пункт сами.</string>
+    <string name="setup_autostart_desc">Разрешите LyricBridge автозапуск и работу в фоне. Закрепите приложение замком в списке недавних — так его реже закрывают. Приложение не может это проверить — отметьте пункт сами.</string>
 
     <string name="now_title">Сейчас играет</string>
     <string name="now_empty">Ничего не играет. Включите трек в любом плеере.</string>
@@ -100,6 +100,13 @@
     <string name="proxy_title">Публиковать текст как медиасессию</string>
     <string name="proxy_desc">Именно так ColorOS показывает текст. Только для отладки.</string>
     <string name="proxy_off_warning">Пока выключено, текста на экране блокировки не будет.</string>
+    <string name="exit_title">Последняя остановка приложения</string>
+    <string name="exit_stopped">Остановлено пользователем или системой (принудительно, при очистке)</string>
+    <string name="exit_low_memory">Закрыто из-за нехватки памяти</string>
+    <string name="exit_crash">Сбой или зависание</string>
+    <string name="exit_updated">Обновление или переустановка</string>
+    <string name="exit_system">Закрыто системой</string>
+    <string name="exit_unknown">Неизвестно</string>
 
     <!-- О приложении -->
     <string name="about_title">О приложении</string>

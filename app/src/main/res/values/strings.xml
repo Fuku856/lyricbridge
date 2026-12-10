@@ -32,7 +32,7 @@
     <string name="setup_battery_title">Unrestricted battery</string>
     <string name="setup_battery_desc">Stops the system from closing LyricBridge in the background.</string>
     <string name="setup_autostart_title">Auto-launch (ColorOS)</string>
-    <string name="setup_autostart_desc">Allow LyricBridge to launch automatically and run in the background. The app cannot check this, so mark it done yourself.</string>
+    <string name="setup_autostart_desc">Allow LyricBridge to launch automatically and run in the background. Locking it in the recent apps screen also helps keep it running. The app cannot check this, so mark it done yourself.</string>
 
     <string name="now_title">Now playing</string>
     <string name="now_empty">Nothing is playing. Start a song in any player.</string>
@@ -102,6 +102,13 @@
     <string name="proxy_title">Publish lyrics as a media session</string>
     <string name="proxy_desc">This is what makes ColorOS show the lyrics. For debugging only.</string>
     <string name="proxy_off_warning">While this is off, no lyrics appear on the lockscreen.</string>
+    <string name="exit_title">Last time the app was stopped</string>
+    <string name="exit_stopped">Stopped by the user or the system (force stop, cleanup)</string>
+    <string name="exit_low_memory">Closed to free memory</string>
+    <string name="exit_crash">Crashed or stopped responding</string>
+    <string name="exit_updated">Updated or reinstalled</string>
+    <string name="exit_system">Closed by the system</string>
+    <string name="exit_unknown">Unknown</string>
 
     <!-- About -->
     <string name="about_title">About</string>

@@ -79,9 +79,11 @@ final class TrackNames {
     }
 
     static boolean titleMatches(String a, String b) {
-        if (similar(a, b)) {
-            return true;
-        }
+        return similar(a, b) || sameTitle(a, b);
+    }
+
+    /** 付記と表記ゆれを除いて同じ曲名か。一部だけの一致は認めない。 */
+    static boolean sameTitle(String a, String b) {
         String x = norm(cleanTitle(a));
         return !x.isEmpty() && x.equals(norm(cleanTitle(b)));
     }
