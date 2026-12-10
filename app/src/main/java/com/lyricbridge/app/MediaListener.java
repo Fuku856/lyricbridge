@@ -32,13 +32,22 @@ public class MediaListener extends NotificationListenerService
     private static final String TAG = "LyricBridge";
     private static final String CHANNEL_ID = "lyrics";
     private static final int NOTIF_ID = 42;
+    private static final int MAX_ART_BYTES = 10 * 1024 * 1024;
     /**
-     * 再生していない状態がこの回数（400ms 刻み = 約 2 秒）続いたら通知を消す。
+     * 再生していない状態がこれだけ続いたら通知を消す。
      * 曲の切り替わりで一瞬だけ停止扱いになるので、すぐには消さない。
      */
-    private static final int STOPPED_TICKS_BEFORE_CANCEL = 5;
-    /** プレイヤーがいない状態がこの回数（約 30 秒）続いたら、代理セッションを休ませる。 */
-    private static final int IDLE_TICKS_BEFORE_PARK = 75;
+    private static final long STOPPED_BEFORE_CANCEL_MS = 2000;
+    /** プレイヤーがいない状態がこれだけ続いたら、代理セッションを休ませる。 */
+    private static final long IDLE_BEFORE_PARK_MS = 30_000;
+    /**
+     * 再生中に何も起きなくても様子を見る間隔。位置の変化はプレイヤーから知らせが来るので、
+     * 念のための確認でしかない。
+     */
+    private static final long MAX_TICK_MS = 5000;
+    private static final long MAX_TICK_NO_LYRICS_MS = 30_000;
+    private static final long REBIND_MIN_MS = 6000;
+    private static final long REBIND_MAX_MS = 300_000;
     /** 曲が変わった直後は位置が前の曲のまま届くことがある。この間は頭出しとみなさない。 */
     private static final long TRACK_SETTLE_MS = 2000;
     /** ロック画面からのシーク後、プレイヤーが追いつくまで待つ時間。 */
@@ -83,9 +92,15 @@ public class MediaListener extends NotificationListenerService
     /** いまの曲になった時刻。 */
     private long trackSince;
     private int jumpGen;
-    private int idleTicks;
-    /** 通知を出したまま、再生していない状態が続いている回数。 */
-    private int stoppedTicks;
+    /** プレイヤーがいなくなった時刻。いる間は -1。 */
+    private long idleSince = -1;
+    /** 通知を出したまま再生が止まった時刻。再生中は -1。 */
+    private long stoppedSince = -1;
+    private long rebindDelay = REBIND_MIN_MS;
+    /** 次に refresh するまでの時間。-1 なら何か起きるまで眠る。 */
+    private long nextTick = -1;
+    private PendingIntent openIntent;
+    private PendingIntent searchIntent;
     /** 再生が止まったので通知を消した。次に出すときは歌詞も読み直させる。 */
     private boolean hiddenWhileStopped;
     /** Счётчик смены обложки: без него sig не менялся при новой картинке того же трека. */
@@ -102,24 +117,36 @@ public class MediaListener extends NotificationListenerService
 
     private int lastIndex = Integer.MIN_VALUE;
 
+    /**
+     * 次の行が始まる時刻など、用があるときだけ動く。停止中やプレイヤー不在の間は予約もしない。
+     * 再生状態・曲・設定が変わったら wake() で起こす。
+     */
     private final Runnable ticker = new Runnable() {
         @Override
         public void run() {
             try {
-                if (controller == null) {
-                    idleTicks++;
-                    // Список сессий приходит сам; повторяем только если подписка не удалась.
-                    if (!listening && idleTicks % 15 == 0) {
-                        bindSessions();
-                    }
-                } else {
-                    idleTicks = 0;
-                }
                 refresh();
             } catch (Throwable t) {
                 Log.w(TAG, "ticker", t);
+                nextTick = MAX_TICK_MS;
             }
-            handler.postDelayed(this, 400);
+            handler.removeCallbacks(this);
+            if (nextTick >= 0) {
+                handler.postDelayed(this, nextTick);
+            }
+        }
+    };
+
+    /** すぐに 1 回処理する。どのスレッドから呼んでもよい。 */
+    private void wake() {
+        handler.removeCallbacks(ticker);
+        handler.post(ticker);
+    }
+
+    private final Runnable rebind = new Runnable() {
+        @Override
+        public void run() {
+            bindSessions();
         }
     };
 
@@ -159,6 +186,7 @@ public class MediaListener extends NotificationListenerService
                 @Override
                 public void run() {
                     bindSessions();
+                    wake();
                 }
             });
         }
@@ -178,6 +206,7 @@ public class MediaListener extends NotificationListenerService
                 jumpGen++;
                 forcePush = true;
             }
+            wake();
         }
     };
 
@@ -189,10 +218,10 @@ public class MediaListener extends NotificationListenerService
         LyricBridgeState.setConnected(true);
         LyricBridgeState.setHooks(hooks);
         createChannel(this);
-        // 前のプロセスが出した通知が残っていることがある。再生中なら次の tick で出し直す。
+        // 前のプロセスが出した通知が残っていることがある。再生中ならすぐ出し直す。
         cancelNotification();
         bindSessions();
-        handler.postDelayed(ticker, 300);
+        wake();
     }
 
     @Override
@@ -208,6 +237,7 @@ public class MediaListener extends NotificationListenerService
     }
 
     private void bindSessions() {
+        handler.removeCallbacks(rebind);
         try {
             ComponentName cn = new ComponentName(this, MediaListener.class);
             sessionManager = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
@@ -217,9 +247,13 @@ public class MediaListener extends NotificationListenerService
             }
             List<MediaController> list = sessionManager.getActiveSessions(cn);
             Log.i(TAG, "bindSessions ok, sessions=" + (list == null ? -1 : list.size()));
+            rebindDelay = REBIND_MIN_MS;
             onActiveSessionsChanged(list);
         } catch (Throwable t) {
             Log.w(TAG, "bindSessions: нет доступа к уведомлениям?", t);
+            // Дальше список приходит сам; повторяем, только пока подписка не удалась.
+            handler.postDelayed(rebind, rebindDelay);
+            rebindDelay = Math.min(rebindDelay * 2, REBIND_MAX_MS);
         }
     }
 
@@ -242,6 +276,7 @@ public class MediaListener extends NotificationListenerService
                 // 停止中に払われたら、再開時に歌詞も読み直させる
                 hiddenWhileStopped = true;
                 Log.i(TAG, "notification removed -> will repost");
+                wake();
             }
         } catch (Throwable ignored) {
         }
@@ -300,6 +335,10 @@ public class MediaListener extends NotificationListenerService
             if (now != playing) {
                 playing = now;
                 pickController();
+            }
+            if (c == controller) {
+                // 引数の位置は古いままなので使わず、refresh で読み直す
+                wake();
             }
         }
 
@@ -371,6 +410,8 @@ public class MediaListener extends NotificationListenerService
                 || !controller.getPackageName().equals(next.getPackageName());
         controller = next;
         seekPos = -1;
+        idleSince = next == null ? SystemClock.elapsedRealtime() : -1;
+        wake();
         if (next != null) {
             if (otherApp) {
                 trackKey = "";
@@ -398,7 +439,10 @@ public class MediaListener extends NotificationListenerService
         if (md == null) {
             return;
         }
-        dumpMetadata(md);
+        wake();
+        if (BuildConfig.DEBUG) {
+            dumpMetadata(md);
+        }
         String t = str(md, MediaMetadata.METADATA_KEY_TITLE);
         String a = str(md, MediaMetadata.METADATA_KEY_ARTIST);
         if (a.isEmpty()) {
@@ -420,6 +464,7 @@ public class MediaListener extends NotificationListenerService
         if (bmp == null) {
             bmp = md.getBitmap(MediaMetadata.METADATA_KEY_ART);
         }
+        bmp = shrinkArt(bmp);
         if (newTrack) {
             artBitmap = null;
             artLoadedFor = "";
@@ -504,6 +549,7 @@ public class MediaListener extends NotificationListenerService
                         applyLyrics(r.raw, r.source, true);
                     }
                 }
+                wake();
             }
         }, "lyrics-fetch").start();
     }
@@ -633,13 +679,17 @@ public class MediaListener extends NotificationListenerService
         }
 
         // 通知は再生中だけ出す。一時停止・停止・プレイヤー不在なら、少し待って消す。
-        if (!isPlaying(st)) {
-            if (posted && ++stoppedTicks >= STOPPED_TICKS_BEFORE_CANCEL) {
+        boolean active = isPlaying(st);
+        if (!active) {
+            if (posted && stoppedSince < 0) {
+                stoppedSince = now;
+            }
+            if (posted && now - stoppedSince >= STOPPED_BEFORE_CANCEL_MS) {
                 cancelNotification();
                 hiddenWhileStopped = true;
             }
         } else {
-            stoppedTicks = 0;
+            stoppedSince = -1;
             if (hiddenWhileStopped) {
                 // 通知がない間、SystemUI はこのセッションをメディア扱いせず歌詞を捨てる。
                 // 再開時は新しい曲と同じ形で公開し直して、歌詞を読み直させる。
@@ -665,13 +715,32 @@ public class MediaListener extends NotificationListenerService
             lastPushSpeed = speed;
             clock.sync(posMs, speed, now);
         }
+        long idle = idleSince < 0 ? 0 : now - idleSince;
         if (!Prefs.proxyEnabled(this)) {
             releaseProxy();
-        } else if (controller == null && (proxy == null || idleTicks >= IDLE_TICKS_BEFORE_PARK)) {
+        } else if (controller == null && (proxy == null || idle >= IDLE_BEFORE_PARK_MS)) {
             parkProxy();
         } else {
             publishProxy(line, posMs, push);
         }
+
+        long next = Long.MAX_VALUE;
+        if (active) {
+            next = PlaybackClock.untilNextLine(cur, idx, posMs, speed,
+                    cur == null ? MAX_TICK_NO_LYRICS_MS : MAX_TICK_MS);
+            if (clock.watchingDrift()) {
+                next = Math.min(next, PlaybackClock.SUSTAIN_MS);
+            }
+        } else if (posted) {
+            next = stoppedSince + STOPPED_BEFORE_CANCEL_MS - now;
+        }
+        if (seekPos >= 0) {
+            next = Math.min(next, seekAt + SEEK_HOLD_MS - now);
+        }
+        if (controller == null && proxy != null && proxy.isActive()) {
+            next = Math.min(next, IDLE_BEFORE_PARK_MS - idle);
+        }
+        nextTick = next == Long.MAX_VALUE ? -1 : Math.max(20, next);
     }
 
     /** 再生中か。バッファ中や曲送り中も、再生の途中として扱う。 */
@@ -744,7 +813,7 @@ public class MediaListener extends NotificationListenerService
                 seekPos = Math.max(0L, pos);
                 seekAt = SystemClock.elapsedRealtime();
                 restartAsNewSong();
-                refresh();
+                wake();
             }
 
             @Override
@@ -858,7 +927,9 @@ public class MediaListener extends NotificationListenerService
                 mb.putLong(MediaMetadata.METADATA_KEY_DURATION, durMs);
             }
             proxy.setMetadata(mb.build());
-            Log.i(TAG, "PUB pos=" + posMs + " lyrics=" + hasLyrics + " head=" + head);
+            if (BuildConfig.DEBUG) {
+                Log.i(TAG, "PUB pos=" + posMs + " lyrics=" + hasLyrics + " head=" + head);
+            }
         }
 
         if (push) {
@@ -870,7 +941,10 @@ public class MediaListener extends NotificationListenerService
                     .build());
         }
 
-        if (lastPushState == PlaybackState.STATE_PLAYING) {
+        // 歌詞がなければロック画面のパネルも出ないので、無音を流す意味がない。
+        // 検索中は、曲が変わるたびに止めて始め直さないよう続けておく。
+        if (lastPushState == PlaybackState.STATE_PLAYING
+                && (hasLyrics || lyricsStatus == LyricsStatus.SEARCHING)) {
             startSilentAudio();
         } else {
             stopSilentAudio();
@@ -900,6 +974,43 @@ public class MediaListener extends NotificationListenerService
                 + "\"songId\":" + songId + "}";
     }
 
+    /** MediaSession が受け付ける画像の上限と同じ大きさ。超えた分は公開のたびに OS が縮小する。 */
+    private int maxArtPx() {
+        return Math.round(320 * getResources().getDisplayMetrics().density);
+    }
+
+    /**
+     * 大きな画像は受け取ったときに一度だけ縮める。メタデータは歌詞が 1 行進むたびに
+     * 公開し直すので、原寸のままだと毎回 OS に縮小させることになる。
+     */
+    private android.graphics.Bitmap shrinkArt(android.graphics.Bitmap b) {
+        int max = maxArtPx();
+        if (b == null || Math.max(b.getWidth(), b.getHeight()) <= max) {
+            return b;
+        }
+        try {
+            float k = (float) max / Math.max(b.getWidth(), b.getHeight());
+            return android.graphics.Bitmap.createScaledBitmap(b,
+                    Math.max(1, Math.round(b.getWidth() * k)),
+                    Math.max(1, Math.round(b.getHeight() * k)), true);
+        } catch (Throwable t) {
+            return b;
+        }
+    }
+
+    private android.graphics.Bitmap decodeArt(byte[] data) {
+        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, o);
+        int sample = 1;
+        while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= maxArtPx()) {
+            sample *= 2;
+        }
+        o.inJustDecodeBounds = false;
+        o.inSampleSize = sample;
+        return shrinkArt(android.graphics.BitmapFactory.decodeByteArray(data, 0, data.length, o));
+    }
+
     /** Скачивает обложку по URL и держит её в памяти как Bitmap. */
     private void loadArt(final String url) {
         final String want = url;
@@ -913,11 +1024,15 @@ public class MediaListener extends NotificationListenerService
                     c.setConnectTimeout(8000);
                     c.setReadTimeout(8000);
                     c.setRequestProperty("User-Agent", "LyricBridge/1.0");
-                    java.io.InputStream in = c.getInputStream();
-                    android.graphics.Bitmap bm =
-                            android.graphics.BitmapFactory.decodeStream(in);
-                    in.close();
-                    c.disconnect();
+                    java.io.ByteArrayOutputStream bos = new java.io.ByteArrayOutputStream();
+                    try (java.io.InputStream in = c.getInputStream()) {
+                        byte[] buf = new byte[16384];
+                        int n;
+                        while ((n = in.read(buf)) > 0 && bos.size() < MAX_ART_BYTES) {
+                            bos.write(buf, 0, n);
+                        }
+                    }
+                    android.graphics.Bitmap bm = decodeArt(bos.toByteArray());
                     if (bm != null) {
                         handler.post(new Runnable() {
                             @Override
@@ -926,6 +1041,7 @@ public class MediaListener extends NotificationListenerService
                                 if (want.equals(artUri) && artBitmap == null) {
                                     artBitmap = bm;
                                     artSeq++;
+                                    wake();
                                 }
                             }
                         });
@@ -974,6 +1090,8 @@ public class MediaListener extends NotificationListenerService
      */
     private static final class SilentAudio extends Thread {
         private static final int RATE = 8000;
+        /** 4 秒分ためて 2 秒分ずつ書く。CPU を起こす回数を減らすため。 */
+        private static final int BUFFER_BYTES = RATE * 2 * 4;
 
         private final android.media.AudioTrack track;
         private volatile boolean running = true;
@@ -993,7 +1111,7 @@ public class MediaListener extends NotificationListenerService
                             .setSampleRate(RATE)
                             .setChannelMask(android.media.AudioFormat.CHANNEL_OUT_MONO)
                             .build())
-                    .setBufferSizeInBytes(Math.max(min, 8192))
+                    .setBufferSizeInBytes(Math.max(min, BUFFER_BYTES))
                     .setTransferMode(android.media.AudioTrack.MODE_STREAM)
                     .build();
         }
@@ -1002,7 +1120,7 @@ public class MediaListener extends NotificationListenerService
         public void run() {
             try {
                 track.play();
-                byte[] zeros = new byte[1024];
+                byte[] zeros = new byte[BUFFER_BYTES / 2];
                 while (running) {
                     // 負の値はエラー（オーディオサーバーの再起動など）。抜ければ次の tick で作り直される
                     if (track.write(zeros, 0, zeros.length) < 0) {
@@ -1098,10 +1216,10 @@ public class MediaListener extends NotificationListenerService
         if (nm == null) {
             return;
         }
-        Intent open = new Intent(this, MainActivity.class);
-        open.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-        PendingIntent pi = PendingIntent.getActivity(
-                this, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        if (openIntent == null) {
+            openIntent = activityIntent(0, null);
+            searchIntent = activityIntent(1, SCREEN_SEARCH);
+        }
 
         Notification.Builder b = new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_lyrics)
@@ -1111,18 +1229,13 @@ public class MediaListener extends NotificationListenerService
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setShowWhen(false)
-                .setContentIntent(pi)
+                .setContentIntent(openIntent)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setCategory(Notification.CATEGORY_TRANSPORT);
 
         if (!title.isEmpty()) {
-            Intent search = new Intent(this, MainActivity.class);
-            search.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
-            search.putExtra(EXTRA_SCREEN, SCREEN_SEARCH);
-            PendingIntent spi = PendingIntent.getActivity(this, 1, search,
-                    PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             b.addAction(new Notification.Action.Builder(null,
-                    getString(R.string.notif_action_search), spi).build());
+                    getString(R.string.notif_action_search), searchIntent).build());
         }
 
         try {
@@ -1133,13 +1246,23 @@ public class MediaListener extends NotificationListenerService
         }
     }
 
+    private PendingIntent activityIntent(int requestCode, String screen) {
+        Intent i = new Intent(this, MainActivity.class);
+        i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        if (screen != null) {
+            i.putExtra(EXTRA_SCREEN, screen);
+        }
+        return PendingIntent.getActivity(this, requestCode, i,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
     private void cancelNotification() {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (nm != null) {
             nm.cancel(NOTIF_ID);
         }
         posted = false;
-        stoppedTicks = 0;
+        stoppedSince = -1;
         lastNotifSig = "";
         lastIndex = Integer.MIN_VALUE;
     }
