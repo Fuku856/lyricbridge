@@ -1,6 +1,7 @@
 package com.lyricbridge.app;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -33,6 +34,7 @@ public class LyricsRepositoryTest {
     private static final class Fake implements LyricsProvider {
         final String id;
         String raw;
+        boolean offline;
         int calls;
 
         Fake(String id) {
@@ -45,9 +47,9 @@ public class LyricsRepositoryTest {
         }
 
         @Override
-        public String fetch(String artist, String title, long durationSec) {
+        public Lookup fetch(String artist, String title, long durationSec, FetchToken token) {
             calls++;
-            return raw;
+            return offline ? Lookup.ERROR : Lookup.of(raw);
         }
 
         @Override
@@ -57,7 +59,7 @@ public class LyricsRepositoryTest {
     }
 
     private LyricsRepository.Result resolve(LyricsProvider... order) {
-        return LyricsRepository.resolve(store, Arrays.asList(order), "a", "t", 100);
+        return LyricsRepository.resolve(store, Arrays.asList(order), "a", "t", 100, new FetchToken());
     }
 
     @Test
@@ -111,5 +113,62 @@ public class LyricsRepositoryTest {
         assertEquals("[00:01.00]mine", resolve(local, lrclib).raw);
         store.markNoLyrics(ID);
         assertTrue(resolve(local, lrclib).disabled);
+    }
+
+    @Test
+    public void missIsRememberedUntilCleared() {
+        assertNull(resolve(local, lrclib).raw);
+        assertNull(resolve(local, lrclib).raw);
+        assertEquals(1, lrclib.calls);
+        local.raw = "[00:01.00]file"; // 端末内は毎回見る
+        assertEquals("[00:01.00]file", resolve(local, lrclib).raw);
+        local.raw = null;
+        store.clearCache(ID);
+        resolve(local, lrclib);
+        assertEquals(2, lrclib.calls);
+    }
+
+    @Test
+    public void oldMissExpires() {
+        store.markMiss(ID);
+        assertTrue(store.hasMiss(ID));
+        java.io.File f = new java.io.File(tmp.getRoot(), "lyrics/" + ID + ".miss");
+        assertTrue(f.setLastModified(System.currentTimeMillis() - LyricsStore.MISS_TTL_MS - 1000));
+        assertFalse(store.hasMiss(ID));
+    }
+
+    @Test
+    public void networkErrorIsNotRemembered() {
+        lrclib.offline = true;
+        assertTrue(resolve(local, lrclib).failed);
+        assertFalse(store.hasMiss(ID));
+        lrclib.offline = false;
+        lrclib.raw = "[00:01.00]net";
+        assertEquals("[00:01.00]net", resolve(local, lrclib).raw);
+    }
+
+    @Test
+    public void localFileIsFoundEvenWhenOffline() {
+        lrclib.offline = true;
+        local.raw = "[00:01.00]file";
+        assertEquals("[00:01.00]file", resolve(lrclib, local).raw);
+    }
+
+    @Test
+    public void skippedTrackAndLongVideoAreNotLookedUp() {
+        FetchToken token = new FetchToken();
+        token.cancel();
+        LyricsRepository.resolve(store, Arrays.<LyricsProvider>asList(lrclib), "a", "t", 100, token);
+        LyricsRepository.resolve(store, Arrays.<LyricsProvider>asList(lrclib), "a", "t",
+                LyricsRepository.MAX_TRACK_SEC + 1, new FetchToken());
+        assertEquals(0, lrclib.calls);
+    }
+
+    @Test
+    public void rewritingLeavesNoTemporaryFiles() {
+        store.writeCache(ID, "[00:01.00]one", LyricsSource.LRCLIB);
+        store.writeCache(ID, "[00:01.00]two", LyricsSource.LRCLIB);
+        assertEquals("[00:01.00]two", store.readCache(ID).raw);
+        assertEquals(2, new java.io.File(tmp.getRoot(), "lyrics").list().length);
     }
 }

@@ -5,6 +5,7 @@
     <string name="channel_desc">Строка текста текущего трека</string>
     <string name="notif_searching">Ищу текст…</string>
     <string name="notif_not_found">Текст не найден</string>
+    <string name="notif_error">Не удалось связаться с lrclib.net</string>
     <string name="notif_disabled">Текст для этой песни отключён</string>
     <string name="notif_no_player">Плеер не найден</string>
     <string name="notif_no_track">Нет активного трека</string>
@@ -43,6 +44,7 @@
     <string name="lyrics_searching">Поиск</string>
     <string name="lyrics_found">Текст найден</string>
     <string name="lyrics_not_found">Не найден</string>
+    <string name="lyrics_error">Ошибка сети</string>
     <string name="lyrics_disabled">Отключён</string>
 
     <string name="source_player">Из плеера</string>

@@ -23,7 +23,29 @@ public final class Lrc {
     private static final Pattern TIME =
             Pattern.compile("\\[(\\d{1,3}):(\\d{1,2})(?:[.:](\\d{1,3}))?\\]");
 
+    /** 単語ごとの時刻 <mm:ss.xx>（拡張 LRC）。行単位でしか表示しないので使わない。 */
+    private static final Pattern WORD_TIME = Pattern.compile("<\\d{1,3}:\\d{1,2}(?:[.:]\\d{1,3})?>\\s?");
+    private static final Pattern OFFSET =
+            Pattern.compile("\\[offset:\\s*([+-]?\\d{1,7})\\s*\\]", Pattern.CASE_INSENSITIVE);
+
     private Lrc() {
+    }
+
+    /**
+     * 単語ごとの時刻を外し、[offset:] を行の時刻に反映する。
+     * offset は正の値で歌詞が早くなる。二重に効かないようタグ自体は消す。
+     */
+    public static String normalize(String raw) {
+        if (raw == null) {
+            return null;
+        }
+        String s = WORD_TIME.matcher(raw).replaceAll("");
+        Matcher m = OFFSET.matcher(s);
+        if (!m.find()) {
+            return s;
+        }
+        long offset = Long.parseLong(m.group(1));
+        return shift(m.replaceAll(""), -offset);
     }
 
     public static List<Line> parse(String raw) {
@@ -80,7 +102,7 @@ public final class Lrc {
             return "";
         }
         StringBuilder sb = new StringBuilder();
-        for (Line l : parse(raw)) {
+        for (Line l : parse(normalize(raw))) {
             if (sb.length() > 0) {
                 sb.append('\n');
             }

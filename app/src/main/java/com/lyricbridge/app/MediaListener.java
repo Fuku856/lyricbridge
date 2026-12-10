@@ -21,6 +21,8 @@ import android.util.Log;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 /**
  * Слушает активные MediaSession любых плееров (Tidal, Spotify, локальные, стриминги)
@@ -46,6 +48,8 @@ public class MediaListener extends NotificationListenerService
      */
     private static final long MAX_TICK_MS = 5000;
     private static final long MAX_TICK_NO_LYRICS_MS = 30_000;
+    /** 通信に失敗したとき、同じ曲の間に探し直すまでの時間。 */
+    private static final long[] RETRY_MS = {10_000, 30_000, 120_000};
     private static final long REBIND_MIN_MS = 6000;
     private static final long REBIND_MAX_MS = 300_000;
     /** 曲が変わった直後は位置が前の曲のまま届くことがある。この間は頭出しとみなさない。 */
@@ -422,7 +426,7 @@ public class MediaListener extends NotificationListenerService
             return;
         }
         synchronized (this) {
-            fetchGen++; // ответ на старый запрос больше не нужен
+            cancelFetch(); // ответ на старый запрос больше не нужен
             lines = null;
             lrcRaw = null;
             baseRaw = null;
@@ -512,7 +516,7 @@ public class MediaListener extends NotificationListenerService
         String fromPlayer = repo.store().hasManual(trackId) ? null : sessionLyrics(md);
         if (fromPlayer != null && !Lrc.parse(fromPlayer).isEmpty()) {
             synchronized (this) {
-                fetchGen++;
+                cancelFetch();
                 applyLyrics(fromPlayer, LyricsSource.PLAYER, false);
                 forcePush = true;
             }
@@ -520,38 +524,73 @@ public class MediaListener extends NotificationListenerService
             return;
         }
 
-        fetchLyrics(a, t, durSec);
+        fetchLyrics(a, t, durSec, 0);
     }
 
     private int fetchGen;
+    private FetchToken fetchToken;
+    /**
+     * 取り消しても通信中のリクエストは終わるまで戻らないことがある。次の曲を待たせないよう、
+     * スレッドは必要な数だけ使う（通信の前に少し待つので、曲送りで増えることはない）。
+     */
+    private final ExecutorService fetcher = Executors.newCachedThreadPool();
 
-    /** Загружает текст трека: ручной выбор -> кэш -> источники по порядку. */
-    private void fetchLyrics(final String fa, final String ft, final long fsec) {
-        final int myGen;
-        synchronized (this) {
-            myGen = ++fetchGen;
-            lyricsStatus = LyricsStatus.SEARCHING;
+    /** Вызывать под synchronized(this). */
+    private int cancelFetch() {
+        if (fetchToken != null) {
+            fetchToken.cancel();
+            fetchToken = null;
         }
-        LyricBridgeState.setLyrics(LyricsStatus.SEARCHING, "");
-        new Thread(new Runnable() {
+        return ++fetchGen;
+    }
+
+    /**
+     * Загружает текст трека: ручной выбор -> источники по порядку.
+     *
+     * @param attempt 何回目の探し直しか。最初は 0
+     */
+    private void fetchLyrics(final String fa, final String ft, final long fsec, final int attempt) {
+        final int myGen;
+        final FetchToken token = new FetchToken();
+        synchronized (this) {
+            myGen = cancelFetch();
+            fetchToken = token;
+            if (attempt == 0) {
+                lyricsStatus = LyricsStatus.SEARCHING;
+                LyricBridgeState.setLyrics(LyricsStatus.SEARCHING, "");
+            }
+        }
+        fetcher.execute(new Runnable() {
             @Override
             public void run() {
-                LyricsRepository.Result r = repo.resolve(fa, ft, fsec);
+                LyricsRepository.Result r = repo.resolve(fa, ft, fsec, token);
                 synchronized (MediaListener.this) {
                     if (myGen != fetchGen) {
                         return;
                     }
-                    if (r == null) {
-                        clearLyrics(LyricsStatus.NOT_FOUND, "");
+                    if (r.raw != null) {
+                        applyLyrics(r.raw, r.source, true);
                     } else if (r.disabled) {
                         clearLyrics(LyricsStatus.DISABLED, LyricsSource.MANUAL);
+                    } else if (r.failed) {
+                        clearLyrics(LyricsStatus.ERROR, "");
+                        if (attempt < RETRY_MS.length) {
+                            handler.postDelayed(new Runnable() {
+                                @Override
+                                public void run() {
+                                    if (myGen == fetchGen) {
+                                        fetchLyrics(fa, ft, fsec, attempt + 1);
+                                    }
+                                }
+                            }, RETRY_MS[attempt]);
+                        }
                     } else {
-                        applyLyrics(r.raw, r.source, true);
+                        clearLyrics(LyricsStatus.NOT_FOUND, "");
                     }
                 }
                 wake();
             }
-        }, "lyrics-fetch").start();
+        });
     }
 
     /**
@@ -561,6 +600,7 @@ public class MediaListener extends NotificationListenerService
      *                    (так было для lrclib в v0.5; для текста от плеера — нет)
      */
     private void applyLyrics(String raw, String source, boolean needsHeader) {
+        raw = Lrc.normalize(raw);
         baseRaw = raw;
         baseNeedsHeader = needsHeader;
         int offset = Prefs.globalOffsetMs(this) + Prefs.trackOffsetMs(this, trackId);
@@ -1195,6 +1235,8 @@ public class MediaListener extends NotificationListenerService
                 return getString(R.string.notif_searching);
             case NOT_FOUND:
                 return getString(R.string.notif_not_found);
+            case ERROR:
+                return getString(R.string.notif_error);
             case DISABLED:
                 return getString(R.string.notif_disabled);
             case IDLE:
@@ -1285,6 +1327,10 @@ public class MediaListener extends NotificationListenerService
         }
         watched.clear();
         controller = null;
+        synchronized (this) {
+            cancelFetch();
+        }
+        fetcher.shutdown();
         releaseProxy();
         cancelNotification();
         super.onDestroy();

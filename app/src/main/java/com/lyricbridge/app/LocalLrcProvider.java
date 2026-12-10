@@ -75,7 +75,7 @@ public final class LocalLrcProvider implements LyricsProvider {
     }
 
     @Override
-    public String fetch(String artist, String title, long durationSec) {
+    public Lookup fetch(String artist, String title, long durationSec, FetchToken token) {
         Entry best = null;
         long bestDiff = Long.MAX_VALUE;
         for (Entry e : entries(ctx)) {
@@ -89,10 +89,10 @@ public final class LocalLrcProvider implements LyricsProvider {
             }
         }
         if (best == null) {
-            return null;
+            return Lookup.NOT_FOUND;
         }
         String raw = readText(ctx.getContentResolver(), Uri.parse(best.uri), -1);
-        return raw != null && !Lrc.parse(raw).isEmpty() ? raw : null;
+        return Lrc.parse(raw).isEmpty() ? Lookup.NOT_FOUND : Lookup.of(raw);
     }
 
     @Override
@@ -155,11 +155,11 @@ public final class LocalLrcProvider implements LyricsProvider {
 
     /** 曲名が一致し、アーティストと長さは分かる範囲で一致すること。 */
     static boolean matches(Entry e, String artist, String title, long durationSec) {
-        if (!LyricsApi.titleMatches(e.title, title)) {
+        if (!TrackNames.titleMatches(e.title, title)) {
             return false;
         }
         boolean artistKnown = !e.artist.isEmpty() && artist != null && !artist.isEmpty();
-        if (artistKnown && !LyricsApi.titleMatches(e.artist, artist)) {
+        if (artistKnown && !TrackNames.artistMatches(e.artist, artist)) {
             return false;
         }
         return durationSec <= 0 || e.lengthSec <= 0 || Math.abs(e.lengthSec - durationSec) <= 5;
@@ -170,9 +170,9 @@ public final class LocalLrcProvider implements LyricsProvider {
         if (query == null || query.trim().isEmpty()) {
             return false;
         }
-        String hay = LyricsApi.norm(e.artist + " " + e.title + " " + e.fileName);
+        String hay = TrackNames.norm(e.artist + " " + e.title + " " + e.fileName);
         for (String word : query.trim().split("\\s+")) {
-            String w = LyricsApi.norm(word);
+            String w = TrackNames.norm(word);
             if (!w.isEmpty() && !hay.contains(w)) {
                 return false;
             }
