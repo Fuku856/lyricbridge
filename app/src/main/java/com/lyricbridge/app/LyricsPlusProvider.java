@@ -78,26 +78,29 @@ public final class LyricsPlusProvider implements LyricsProvider {
 
     @Override
     public List<Candidate> search(String query) throws IOException {
+        return search(query, null);
+    }
+
+    @Override
+    public List<Candidate> search(String query, Track track) throws IOException {
         Net.begin(null);
         try {
-            return Net.results(searchAll(query));
+            return Net.results(searchAll(query, track));
         } finally {
             Net.end();
         }
     }
 
-    private List<Candidate> searchAll(String query) {
+    private List<Candidate> searchAll(String query, Track track) {
         List<Candidate> out = new ArrayList<>();
-        if (query == null || query.trim().isEmpty()) {
-            return out;
-        }
-        // API は曲名とアーティストの両方が要る。「アーティスト - 曲名」の形のときだけ探す
-        String[] parts = splitQuery(query);
+        // API は曲名とアーティストの両方が要る
+        String[] parts = searchTerms(query, track);
         if (parts == null) {
             return out;
         }
+        long durationSec = track != null && parts[1].equals(track.title) ? track.durationSec : 0L;
         Map<String, Object> root = Json.obj(Json.parse(getAny("/v2/lyrics/get?title=" + Net.enc(parts[1])
-                + "&artist=" + Net.enc(parts[0]))));
+                + "&artist=" + Net.enc(parts[0]) + (durationSec > 0 ? "&duration=" + durationSec : ""))));
         String lrc = toLrc(root, parts[1], parts[0]);
         if (lrc == null) {
             return out;
@@ -110,6 +113,18 @@ public final class LyricsPlusProvider implements LyricsProvider {
                 meta == null ? 0L : Math.round(Json.num(meta, "duration", 0)),
                 lrc, null));
         return out;
+    }
+
+    /**
+     * 手動検索で使う [アーティスト, 曲名]。再生中の曲で探しているなら、プレイヤーが教えてくれた
+     * アーティストと曲名を使う。そうでなければ「アーティスト - 曲名」の形のときだけ分けて使う。
+     * どちらでもなければ null（このソースでは探さない）。
+     */
+    static String[] searchTerms(String query, Track track) {
+        if (track != null && !track.artist.isEmpty() && !track.title.isEmpty()) {
+            return new String[]{track.artist, track.title};
+        }
+        return query == null ? null : splitQuery(query.trim());
     }
 
     /** 「アーティスト - 曲名」を [アーティスト, 曲名] に。その形でなければ null。 */

@@ -321,6 +321,18 @@ public class JapaneseSourcesTest {
     }
 
     @Test
+    public void lyricsPlusManualSearchUsesThePlayingTrack() {
+        LyricsProvider.Track playing = new LyricsProvider.Track("YOASOBI", "怪物", 205);
+        // 検索語が「アーティスト 曲名」のままでも、再生中の曲のアーティストと曲名で探す
+        assertEquals(Arrays.asList("YOASOBI", "怪物"),
+                Arrays.asList(LyricsPlusProvider.searchTerms("YOASOBI 怪物", playing)));
+        // アーティストが分からない曲は、検索語の形に頼る
+        assertNull(LyricsPlusProvider.searchTerms("怪物", new LyricsProvider.Track("", "怪物", 205)));
+        assertEquals(Arrays.asList("Ado", "うっせぇわ"),
+                Arrays.asList(LyricsPlusProvider.searchTerms("Ado - うっせぇわ", null)));
+    }
+
+    @Test
     public void linesSharingATimestampAreKept() {
         String raw = "[00:12.00]一行目\n[00:12.00]First line\n[00:15.00]二行目\n[00:18.00]三行目";
         assertEquals(raw, Lrc.stripCredits(raw, "Song", "A"));

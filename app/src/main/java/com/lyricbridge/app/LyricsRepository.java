@@ -192,6 +192,14 @@ public final class LyricsRepository {
 
     /** 有効な全ソースを同時に検索する。結果はソースの順に並ぶ。 */
     public SearchResult search(String query) {
+        return search(query, null);
+    }
+
+    /**
+     * @param track 検索語が再生中の曲そのままなら、その曲（アーティストと曲名を分けて使うソースのため）。
+     *              利用者が検索語を書き換えたなら null
+     */
+    public SearchResult search(String query, LyricsProvider.Track track) {
         List<LyricsProvider> ps = providers();
         List<Candidate> out = new ArrayList<>();
         boolean failed = false;
@@ -203,7 +211,7 @@ public final class LyricsRepository {
         try {
             List<Future<List<Candidate>>> futures = new ArrayList<>();
             for (LyricsProvider p : ps) {
-                Callable<List<Candidate>> task = () -> p.search(query);
+                Callable<List<Candidate>> task = () -> p.search(query, track);
                 futures.add(pool.submit(task));
             }
             for (int k = 0; k < ps.size(); k++) {
