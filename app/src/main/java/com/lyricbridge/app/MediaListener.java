@@ -572,9 +572,12 @@ public class MediaListener extends NotificationListenerService
             lrcRaw = null;
             baseRaw = null;
             lastIndex = Integer.MIN_VALUE;
-            // 前の曲のタイミング変更の途中なら取りやめる。新しい曲は名前が変わるので読み直される
+            // 待っているタイミングの掛け直しは取りやめる。これから入る歌詞は今の補正で作られ、
+            // songId も変わる。残すと、曲送りの直後に次の曲の歌詞をわざわざ空にしてしまう
             blankLyrics = false;
         }
+        handler.removeCallbacks(reapplyOffsetNow);
+        handler.removeCallbacks(showAfterBlank);
         String pkg = controller != null ? controller.getPackageName() : "";
         LyricBridgeState.setTrack(pkg, t, a, durLocal, trackId);
 
