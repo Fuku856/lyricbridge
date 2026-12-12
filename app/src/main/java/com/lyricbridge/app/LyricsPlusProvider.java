@@ -22,7 +22,14 @@ public final class LyricsPlusProvider implements LyricsProvider {
     private static final int TIMEOUT_MS = 6000;
 
     /** 最後に応答したミラー（プロセス内だけ覚える） */
-    private static volatile int lastGood = 0;
+    static volatile int lastGood = 0;
+
+    /** 通信部分。テストでは差し替える。 */
+    interface Fetcher {
+        Net.Reply get(String url);
+    }
+
+    private static final Fetcher NET = url -> Net.getReply(url, TIMEOUT_MS);
 
     @Override
     public String id() {
@@ -46,10 +53,11 @@ public final class LyricsPlusProvider implements LyricsProvider {
         }
         String t = title.trim();
         String a = artist == null ? "" : artist.trim();
-        StringBuilder q = new StringBuilder("/v2/lyrics/get?title=").append(Net.enc(t));
-        if (!a.isEmpty()) {
-            q.append("&artist=").append(Net.enc(a));
+        if (a.isEmpty()) {
+            return null; // API はアーティストが無いと 400 を返す
         }
+        StringBuilder q = new StringBuilder("/v2/lyrics/get?title=").append(Net.enc(t))
+                .append("&artist=").append(Net.enc(a));
         if (durationSec > 0) {
             q.append("&duration=").append(durationSec);
         }
@@ -83,30 +91,62 @@ public final class LyricsPlusProvider implements LyricsProvider {
         if (query == null || query.trim().isEmpty()) {
             return out;
         }
-        // 曲名とアーティストを分けられないので、全体を曲名として渡す
-        Map<String, Object> root = Json.obj(Json.parse(getAny("/v2/lyrics/get?title=" + Net.enc(query.trim()))));
-        String lrc = toLrc(root, query.trim(), "");
+        // API は曲名とアーティストの両方が要る。「アーティスト - 曲名」の形のときだけ探す
+        String[] parts = splitQuery(query);
+        if (parts == null) {
+            return out;
+        }
+        Map<String, Object> root = Json.obj(Json.parse(getAny("/v2/lyrics/get?title=" + Net.enc(parts[1])
+                + "&artist=" + Net.enc(parts[0]))));
+        String lrc = toLrc(root, parts[1], parts[0]);
         if (lrc == null) {
             return out;
         }
         Map<String, Object> meta = Json.obj(Json.obj(root, "processingTime"), "selectedSongMetadata");
         out.add(new Candidate(LyricsSource.LYRICSPLUS,
-                meta == null ? query.trim() : Json.str(meta, "title"),
-                meta == null ? "" : Json.str(meta, "artist"),
+                meta == null ? parts[1] : Json.str(meta, "title"),
+                meta == null ? parts[0] : Json.str(meta, "artist"),
                 meta == null ? "" : Json.str(meta, "album"),
                 meta == null ? 0L : Math.round(Json.num(meta, "duration", 0)),
                 lrc, null));
         return out;
     }
 
+    /** 「アーティスト - 曲名」を [アーティスト, 曲名] に。その形でなければ null。 */
+    static String[] splitQuery(String query) {
+        for (String dash : new String[]{" - ", " – ", " — "}) {
+            int at = query.indexOf(dash);
+            if (at > 0) {
+                String artist = query.substring(0, at).trim();
+                String title = query.substring(at + dash.length()).trim();
+                if (!artist.isEmpty() && !title.isEmpty()) {
+                    return new String[]{artist, title};
+                }
+            }
+        }
+        return null;
+    }
+
     private static String getAny(String pathAndQuery) {
+        return getAny(NET, pathAndQuery);
+    }
+
+    /**
+     * 応答したミラーの本文。404（どのソースにも無い）と 400（条件が足りない）はミラーの答えなので、
+     * ほかのミラーは試さない（止まっているミラーに行くと、通信失敗と区別できなくなる）。
+     */
+    static String getAny(Fetcher http, String pathAndQuery) {
         int start = lastGood;
         for (int k = 0; k < HOSTS.length; k++) {
             int idx = (start + k) % HOSTS.length;
-            String body = Net.get(HOSTS[idx] + pathAndQuery, TIMEOUT_MS);
-            if (body != null && body.trim().startsWith("{")) {
+            Net.Reply r = http.get(HOSTS[idx] + pathAndQuery);
+            if (r.ok() && r.body.trim().startsWith("{")) {
                 lastGood = idx;
-                return body;
+                return r.body;
+            }
+            if (r.code == 404 || r.code == 400) {
+                lastGood = idx;
+                return null;
             }
         }
         return null;

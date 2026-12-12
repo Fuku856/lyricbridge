@@ -36,6 +36,23 @@ public final class Net {
 
     private static final ThreadLocal<Call> CALL = new ThreadLocal<>();
 
+    /** 応答。つながらなかったときは code = -1。本文は 2xx のときだけ入る。 */
+    static final class Reply {
+        final int code;
+        final String body;
+
+        Reply(int code, String body) {
+            this.code = code;
+            this.body = body;
+        }
+
+        boolean ok() {
+            return code >= 200 && code < 300 && body != null;
+        }
+    }
+
+    private static final Reply NO_REPLY = new Reply(-1, null);
+
     private Net() {
     }
 
@@ -91,10 +108,15 @@ public final class Net {
     }
 
     public static String get(String url) {
-        return request(url, null, "application/json", DEFAULT_TIMEOUT_MS);
+        return request(url, null, "application/json", DEFAULT_TIMEOUT_MS).body;
     }
 
     public static String get(String url, int timeoutMs) {
+        return request(url, null, "application/json", timeoutMs).body;
+    }
+
+    /** 状態コードも要るとき（「無い」と「落ちている」を見分ける）。 */
+    static Reply getReply(String url, int timeoutMs) {
         return request(url, null, "application/json", timeoutMs);
     }
 
@@ -107,12 +129,12 @@ public final class Net {
             }
             sb.append(enc(e.getKey())).append('=').append(enc(e.getValue()));
         }
-        return request(url, sb.toString(), accept, timeoutMs);
+        return request(url, sb.toString(), accept, timeoutMs).body;
     }
 
-    private static String request(String spec, String formBody, String accept, int timeoutMs) {
+    private static Reply request(String spec, String formBody, String accept, int timeoutMs) {
         if (cancelled()) {
-            return null;
+            return NO_REPLY;
         }
         HttpURLConnection c = null;
         try {
@@ -137,7 +159,7 @@ public final class Net {
                 if (code >= 500 || code == 429) {
                     markFailed(); // 相手側の不調。曲が無いとは言えない
                 }
-                return null;
+                return new Reply(code, null);
             }
             InputStream in = c.getInputStream();
             if ("gzip".equalsIgnoreCase(c.getContentEncoding())) {
@@ -150,10 +172,10 @@ public final class Net {
                 bos.write(buf, 0, n);
             }
             in.close();
-            return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+            return new Reply(code, new String(bos.toByteArray(), StandardCharsets.UTF_8));
         } catch (Exception e) {
             markFailed();
-            return null;
+            return NO_REPLY;
         } finally {
             if (c != null) {
                 c.disconnect();

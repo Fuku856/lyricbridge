@@ -206,7 +206,8 @@ public final class Lrc {
         }
         for (int n = 0; n < kept.size() - 1 && n < 3; n++) {
             long gap = timeOf(rows[kept.get(n + 1)]) - timeOf(rows[kept.get(n)]);
-            if (gap >= 0 && gap < FLASH_MS) {
+            // 同じ時刻（原文と訳を並べた LRC）は切れ端ではない
+            if (gap > 0 && gap < FLASH_MS) {
                 drop[kept.get(n)] = true;
             }
         }

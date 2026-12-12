@@ -14,7 +14,8 @@ import java.nio.file.StandardCopyOption;
  * 歌詞のディスク保存。
  *
  * - files/lyrics/        自動キャッシュ（id.lrc と取得元の id.src）。v0.5 と同じファイル名。
- *                        id.miss は「lrclib に無かった」の記録で、数日だけ有効
+ *                        id.miss は「どのネットワークのソースにも無かった」の記録で、数日だけ有効。
+ *                        中身は調べたソースの一覧で、ソースが変われば無効になる
  * - files/lyrics_manual/ 手動で選んだ歌詞（id.lrc）と「歌詞なし」指定（id.none）。
  *                        自動キャッシュを消しても残る
  */
@@ -114,15 +115,32 @@ public final class LyricsStore {
         new File(cacheDir, id + ".miss").delete();
     }
 
-    /** 最近調べて無かった曲か。 */
+    /** 最近調べて無かった曲か（どのソースで調べたかは問わない）。 */
     public boolean hasMiss(String id) {
         long at = new File(cacheDir, id + ".miss").lastModified();
         long age = System.currentTimeMillis() - at;
         return at > 0 && age >= 0 && age < MISS_TTL_MS;
     }
 
+    /**
+     * 同じソースの組み合わせで、最近調べて無かった曲か。
+     * ソースを有効にしたり、プチリリが使えるようになったりしたら調べ直す。
+     */
+    public boolean hasMiss(String id, String sources) {
+        if (!hasMiss(id)) {
+            return false;
+        }
+        String saved = read(new File(cacheDir, id + ".miss"));
+        return saved != null && saved.trim().equals(sources);
+    }
+
     public void markMiss(String id) {
-        write(new File(cacheDir, id + ".miss"), "");
+        markMiss(id, "");
+    }
+
+    /** @param sources 調べたソース（{@link LyricsRepository} が作る） */
+    public void markMiss(String id, String sources) {
+        write(new File(cacheDir, id + ".miss"), sources);
     }
 
     public void writeCache(String id, String raw, String source) {

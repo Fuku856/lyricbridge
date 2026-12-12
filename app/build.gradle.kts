@@ -14,6 +14,10 @@ val localProps = Properties().apply {
 }
 val petitClientAppId: String =
     (System.getenv("PETIT_CLIENT_APP_ID") ?: localProps.getProperty("petit.clientAppId") ?: "").trim()
+// そのまま Java の文字列リテラルに埋め込むので、使える文字を絞る
+require(petitClientAppId.matches(Regex("[A-Za-z0-9_.-]*"))) {
+    "petit.clientAppId / PETIT_CLIENT_APP_ID may only contain letters, digits, '_', '.' and '-'"
+}
 
 android {
     namespace = "com.lyricbridge.app"
@@ -30,7 +34,7 @@ android {
         versionCode = (System.getenv("VERSION_CODE") ?: "6").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "0.6.0-fork"
 
-        buildConfigField("String", "PETIT_CLIENT_APP_ID", "\"" + petitClientAppId.replace("\"", "") + "\"")
+        buildConfigField("String", "PETIT_CLIENT_APP_ID", "\"$petitClientAppId\"")
     }
 
     signingConfigs {

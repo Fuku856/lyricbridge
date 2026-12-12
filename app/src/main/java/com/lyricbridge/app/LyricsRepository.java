@@ -130,8 +130,10 @@ public final class LyricsRepository {
         }
         boolean failed = false;
         boolean asked = false;
-        // 「無い」の記録は曲ごと。どのソースにも無かったときだけ付け、付いていればネットワークは見ない
-        boolean miss = store.hasMiss(id);
+        // 「無い」の記録は、どのソースにも無かったときだけ付ける。
+        // 調べたソースの組み合わせも残し、ソースが増えたら調べ直す
+        String missKey = missKey(providers);
+        boolean miss = store.hasMiss(id, missKey);
         for (LyricsProvider p : providers) {
             try {
                 if (LyricsSource.LOCAL.equals(p.id())) {
@@ -169,12 +171,23 @@ public final class LyricsRepository {
             }
         }
         if (asked && !failed && !token.isCancelled()) {
-            store.markMiss(id);
+            store.markMiss(id, missKey);
         }
         return failed ? Result.FAILED : Result.NOT_FOUND;
     }
 
-    /** 手動検索で 1 つのソースを待つ上限 */
+    /** ネットワークのソースの一覧（順番は問わない）。端末内のファイルは毎回見るので含めない。 */
+    static String missKey(List<LyricsProvider> providers) {
+        java.util.TreeSet<String> ids = new java.util.TreeSet<>();
+        for (LyricsProvider p : providers) {
+            if (!LyricsSource.LOCAL.equals(p.id())) {
+                ids.add(p.id());
+            }
+        }
+        return String.join(",", ids);
+    }
+
+    /** 手動検索を待つ上限（全ソース同時に走るので、全体で 1 回分） */
     private static final long SEARCH_TIMEOUT_SEC = 20;
 
     /** 有効な全ソースを同時に検索する。結果はソースの順に並ぶ。 */
@@ -186,6 +199,7 @@ public final class LyricsRepository {
             return new SearchResult(out, false);
         }
         ExecutorService pool = Executors.newFixedThreadPool(ps.size());
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(SEARCH_TIMEOUT_SEC);
         try {
             List<Future<List<Candidate>>> futures = new ArrayList<>();
             for (LyricsProvider p : ps) {
@@ -194,7 +208,8 @@ public final class LyricsRepository {
             }
             for (int k = 0; k < ps.size(); k++) {
                 try {
-                    out.addAll(futures.get(k).get(SEARCH_TIMEOUT_SEC, TimeUnit.SECONDS));
+                    long left = Math.max(0L, deadline - System.nanoTime());
+                    out.addAll(futures.get(k).get(left, TimeUnit.NANOSECONDS));
                 } catch (Throwable t) {
                     futures.get(k).cancel(true);
                     Log.w(TAG, "search " + ps.get(k).id() + " failed", t);

@@ -194,4 +194,23 @@ public class LyricsRepositoryTest {
         assertEquals("[00:01.00]two", store.readCache(ID).raw);
         assertEquals(2, new java.io.File(tmp.getRoot(), "lyrics").list().length);
     }
+
+    @Test
+    public void missIsCheckedAgainWhenSourcesChange() {
+        Fake kugou = new Fake(LyricsSource.KUGOU);
+        assertNull(resolve(local, lrclib).raw);
+        assertNull(resolve(local, lrclib).raw);
+        assertEquals(1, lrclib.calls);
+        // 新しいソースを有効にしたら、記録が残っていても探し直す
+        kugou.raw = "[00:01.00]kugou";
+        assertEquals("[00:01.00]kugou", resolve(local, kugou, lrclib).raw);
+        assertEquals(1, kugou.calls);
+    }
+
+    @Test
+    public void missKeyIgnoresOrderAndLocalFiles() {
+        Fake kugou = new Fake(LyricsSource.KUGOU);
+        assertEquals(LyricsRepository.missKey(Arrays.<LyricsProvider>asList(local, kugou, lrclib)),
+                LyricsRepository.missKey(Arrays.<LyricsProvider>asList(lrclib, kugou)));
+    }
 }

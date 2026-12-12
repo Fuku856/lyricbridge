@@ -23,6 +23,8 @@ public final class KugouProvider implements LyricsProvider {
     private static final int TIMEOUT_MS = 6000;
     private static final int MAX_HASHES = 3;
     private static final int MAX_SEARCH_RESULTS = 5;
+    /** 1 回の取得で送るリクエストの上限（つながりにくいときに長く待たせない） */
+    private static final int MAX_REQUESTS = 8;
 
     /** 曲または歌詞の候補 1 件。 */
     static final class Hit {
@@ -66,31 +68,44 @@ public final class KugouProvider implements LyricsProvider {
         String a = artist == null ? "" : artist.trim();
         long wantMs = durationSec > 0 ? durationSec * 1000L : 0L;
         String keyword = (Match.stripBrackets(t) + " " + Match.primaryArtist(a)).trim();
+        int[] budget = {MAX_REQUESTS};
 
         // 1-2. 曲の hash から歌詞を引く（曲そのものに紐づくので取り違えが少ない）
-        List<Hit> songs = ranked(parseSongs(Net.get(SONG_SEARCH + "?format=json&page=1&pagesize=8&showtype=1&keyword="
-                + Net.enc(keyword), TIMEOUT_MS)), t, a, wantMs);
+        List<Hit> songs = ranked(parseSongs(get(budget, SONG_SEARCH
+                + "?format=json&page=1&pagesize=8&showtype=1&keyword=" + Net.enc(keyword))), t, a, wantMs);
         for (int k = 0; k < songs.size() && k < MAX_HASHES; k++) {
             Hit song = songs.get(k);
             long dur = wantMs > 0 ? wantMs : song.durationMs;
-            List<Hit> lyrics = parseLyricCandidates(Net.get(LYRIC_SEARCH + "?ver=1&man=yes&client=pc&hash="
-                    + Net.enc(song.key) + (dur > 0 ? "&duration=" + dur : ""), TIMEOUT_MS));
-            String lrc = firstDownload(lyrics, t, a);
+            List<Hit> lyrics = parseLyricCandidates(get(budget, LYRIC_SEARCH + "?ver=1&man=yes&client=pc&hash="
+                    + Net.enc(song.key) + (dur > 0 ? "&duration=" + dur : "")));
+            String lrc = firstDownload(budget, lyrics, t, a);
             if (lrc != null) {
                 return lrc;
             }
         }
 
         // 3. キーワード＋長さで歌詞を直接探す
-        List<Hit> byKeyword = ranked(parseLyricCandidates(Net.get(LYRIC_SEARCH + "?ver=1&man=yes&client=pc&keyword="
+        List<Hit> byKeyword = ranked(parseLyricCandidates(get(budget, LYRIC_SEARCH + "?ver=1&man=yes&client=pc&keyword="
                 + Net.enc(Match.primaryArtist(a) + " - " + Match.stripBrackets(t))
-                + (wantMs > 0 ? "&duration=" + wantMs : ""), TIMEOUT_MS)), t, a, wantMs);
-        return byKeyword.isEmpty() ? null : firstDownload(byKeyword.subList(0, 1), t, a);
+                + (wantMs > 0 ? "&duration=" + wantMs : ""))), t, a, wantMs);
+        return byKeyword.isEmpty() ? null : firstDownload(budget, byKeyword.subList(0, 1), t, a);
     }
 
-    private static String firstDownload(List<Hit> candidates, String title, String artist) {
+    /**
+     * 残りの回数があり、ここまで通信に失敗していなければ GET する。
+     * 失敗したら残りは送らない（つながらないときにタイムアウトを重ねて待たせない）。
+     */
+    private static String get(int[] budget, String url) {
+        if (budget[0] <= 0 || Net.failed()) {
+            return null;
+        }
+        budget[0]--;
+        return Net.get(url, TIMEOUT_MS);
+    }
+
+    private static String firstDownload(int[] budget, List<Hit> candidates, String title, String artist) {
         for (Hit c : candidates) {
-            String lrc = download(c, title, artist);
+            String lrc = download(budget, c, title, artist);
             if (lrc != null) {
                 return lrc;
             }
@@ -113,11 +128,12 @@ public final class KugouProvider implements LyricsProvider {
         if (query == null || query.trim().isEmpty()) {
             return out;
         }
-        List<Hit> hits = parseLyricCandidates(Net.get(LYRIC_SEARCH + "?ver=1&man=yes&client=pc&keyword="
-                + Net.enc(query.trim()), TIMEOUT_MS));
+        int[] budget = {1 + MAX_SEARCH_RESULTS};
+        List<Hit> hits = parseLyricCandidates(get(budget, LYRIC_SEARCH + "?ver=1&man=yes&client=pc&keyword="
+                + Net.enc(query.trim())));
         for (int k = 0; k < hits.size() && k < MAX_SEARCH_RESULTS; k++) {
             Hit h = hits.get(k);
-            String lrc = download(h, h.title, h.artist);
+            String lrc = download(budget, h, h.title, h.artist);
             out.add(new Candidate(LyricsSource.KUGOU, h.title, h.artist, "",
                     h.durationMs > 0 ? Math.round(h.durationMs / 1000.0) : 0L, lrc, null));
         }
@@ -174,9 +190,9 @@ public final class KugouProvider implements LyricsProvider {
         return out;
     }
 
-    private static String download(Hit h, String title, String artist) {
-        String body = Net.get(LYRIC_DOWNLOAD + "?ver=1&client=pc&fmt=lrc&charset=utf8&id=" + Net.enc(h.key)
-                + "&accesskey=" + Net.enc(h.accessKey), TIMEOUT_MS);
+    private static String download(int[] budget, Hit h, String title, String artist) {
+        String body = get(budget, LYRIC_DOWNLOAD + "?ver=1&client=pc&fmt=lrc&charset=utf8&id=" + Net.enc(h.key)
+                + "&accesskey=" + Net.enc(h.accessKey));
         return decodeDownload(body, title, artist);
     }
 

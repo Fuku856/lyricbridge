@@ -288,4 +288,50 @@ public class JapaneseSourcesTest {
                 Prefs.mergeOrder(Arrays.asList("lrclib", "local"), Prefs.DEFAULT_SOURCE_ORDER));
         assertEquals(Prefs.DEFAULT_SOURCE_ORDER, Prefs.mergeOrder(Arrays.asList("", "bogus"), Prefs.DEFAULT_SOURCE_ORDER));
     }
+
+    // ---- レビュー後の修正 ----
+
+    @Test
+    public void lyricsPlusNotFoundDoesNotTryOtherMirrors() {
+        LyricsPlusProvider.lastGood = 0;
+        java.util.List<String> asked = new java.util.ArrayList<>();
+        String body = LyricsPlusProvider.getAny(url -> {
+            asked.add(url);
+            return url.startsWith(LyricsPlusProvider.HOSTS[0]) ? new Net.Reply(404, null) : new Net.Reply(-1, null);
+        }, "/v2/lyrics/get?title=x");
+        assertNull(body);
+        assertEquals(1, asked.size());
+    }
+
+    @Test
+    public void lyricsPlusFallsBackWhenMirrorIsDown() {
+        LyricsPlusProvider.lastGood = 0;
+        String body = LyricsPlusProvider.getAny(url -> url.startsWith(LyricsPlusProvider.HOSTS[0])
+                ? new Net.Reply(530, null) : new Net.Reply(200, "{\"lyrics\":[]}"), "/v2/lyrics/get?title=x");
+        assertEquals("{\"lyrics\":[]}", body);
+        assertEquals(1, LyricsPlusProvider.lastGood);
+        LyricsPlusProvider.lastGood = 0;
+    }
+
+    @Test
+    public void lyricsPlusManualSearchNeedsArtistAndTitle() {
+        assertEquals(Arrays.asList("YOASOBI", "怪物"), Arrays.asList(LyricsPlusProvider.splitQuery("YOASOBI - 怪物")));
+        assertNull(LyricsPlusProvider.splitQuery("YOASOBI 怪物"));
+        assertNull(LyricsPlusProvider.splitQuery(" - 怪物"));
+    }
+
+    @Test
+    public void linesSharingATimestampAreKept() {
+        String raw = "[00:12.00]一行目\n[00:12.00]First line\n[00:15.00]二行目\n[00:18.00]三行目";
+        assertEquals(raw, Lrc.stripCredits(raw, "Song", "A"));
+    }
+
+    @Test
+    public void unisonCreditStaysInsideTheTrack() {
+        assertEquals(204_000L, UnisonProvider.creditTime(200_000, 0));
+        assertEquals(204_000L, UnisonProvider.creditTime(200_000, 300_000));
+        assertEquals(201_000L, UnisonProvider.creditTime(200_000, 202_500));
+        // 最後の行が曲の終わりぎりぎりでも、行の後に出す
+        assertEquals(200_500L, UnisonProvider.creditTime(200_000, 200_800));
+    }
 }

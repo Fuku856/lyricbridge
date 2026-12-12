@@ -22,6 +22,10 @@ public final class UnisonProvider implements LyricsProvider {
     private static final int MAX_SEARCH_RESULTS = 3;
     /** 最後の行からクレジット行までの間 */
     private static final long CREDIT_GAP_MS = 4000L;
+    /** 曲の終わりに近すぎるときは、最後の行からこれだけ空けて出す */
+    private static final long CREDIT_MIN_GAP_MS = 500L;
+    /** 曲が終わる前に出し終えるための余裕 */
+    private static final long CREDIT_END_MARGIN_MS = 1500L;
 
     @Override
     public String id() {
@@ -61,7 +65,7 @@ public final class UnisonProvider implements LyricsProvider {
         if (Match.score(t, a, durationSec * 1000L, Json.str(data, "song"), Json.str(data, "artist"), candMs) < 0) {
             return null;
         }
-        return toLrc(data);
+        return toLrc(data, durationSec > 0 ? durationSec * 1000L : candMs);
     }
 
     @Override
@@ -96,7 +100,7 @@ public final class UnisonProvider implements LyricsProvider {
             }
             double sec = Json.num(item, "duration", Json.num(full, "duration", 0));
             out.add(new Candidate(LyricsSource.UNISON, Json.str(full, "song"), Json.str(full, "artist"),
-                    Json.str(full, "album"), Math.round(sec), toLrc(full), null));
+                    Json.str(full, "album"), Math.round(sec), toLrc(full, Math.round(sec * 1000)), null));
         }
         return out;
     }
@@ -109,8 +113,16 @@ public final class UnisonProvider implements LyricsProvider {
         return Json.obj(root, "data");
     }
 
-    /** 応答の data を、クレジット付きの LRC にする。同期していなければ null。 */
     static String toLrc(Map<String, Object> data) {
+        return toLrc(data, 0L);
+    }
+
+    /**
+     * 応答の data を、クレジット付きの LRC にする。同期していなければ null。
+     *
+     * @param durationMs 曲の長さ（分からなければ 0）。クレジット行が曲の終わりより後にならないようにする
+     */
+    static String toLrc(Map<String, Object> data, long durationMs) {
         String lyrics = Json.str(data, "lyrics");
         if (lyrics == null || lyrics.trim().isEmpty() || "plain".equalsIgnoreCase(Json.str(data, "syncType"))) {
             return null;
@@ -127,7 +139,7 @@ public final class UnisonProvider implements LyricsProvider {
 
         List<Lrc.Line> withCredit = new ArrayList<>(lines);
         long last = lines.get(lines.size() - 1).timeMs;
-        withCredit.add(new Lrc.Line(last + CREDIT_GAP_MS, creditLine(clean(name))));
+        withCredit.add(new Lrc.Line(creditTime(last, durationMs), creditLine(clean(name))));
         StringBuilder sb = new StringBuilder();
         if (name != null && !name.isEmpty()) {
             sb.append("[by:").append(clean(name)).append("]\n");
@@ -135,6 +147,15 @@ public final class UnisonProvider implements LyricsProvider {
         sb.append('[').append(TAG_KEY).append(':').append(clean(videoId)).append(',').append(clean(keyId)).append("]\n");
         sb.append(Lrc.build(withCredit));
         return sb.toString();
+    }
+
+    /** クレジット行の時刻。最後の行の 4 秒後。ただし曲の終わりの 1.5 秒前までに出す。 */
+    static long creditTime(long lastMs, long durationMs) {
+        long at = lastMs + CREDIT_GAP_MS;
+        if (durationMs > 0 && at > durationMs - CREDIT_END_MARGIN_MS) {
+            at = Math.max(lastMs + CREDIT_MIN_GAP_MS, durationMs - CREDIT_END_MARGIN_MS);
+        }
+        return at;
     }
 
     static String creditLine(String submitter) {
