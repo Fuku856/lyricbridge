@@ -107,6 +107,10 @@
     <string name="cache_confirm_title">Удалить?</string>
     <string name="cache_confirm_auto">Сохранённые тексты загрузятся заново при воспроизведении. Выбранные вручную останутся.</string>
     <string name="cache_confirm_manual">Выбранные вручную тексты и отключённые песни вернутся к автоматическому поиску. Это нельзя отменить.</string>
+    <string name="notif_tap_title">При нажатии на уведомление</string>
+    <string name="notif_tap_app">Открывать Lyric Bridge</string>
+    <string name="notif_tap_player">Открывать приложение, которое играет</string>
+    <string name="notif_tap_player_desc">Если у плеера есть экран воспроизведения, откроется он. Кнопка «Найти текст» по-прежнему открывает Lyric Bridge.</string>
     <string name="advanced_title">Дополнительно</string>
     <string name="proxy_title">Публиковать текст как медиасессию</string>
     <string name="proxy_desc">Именно так ColorOS показывает текст. Только для отладки.</string>

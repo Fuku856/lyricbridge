@@ -14,7 +14,7 @@ Author: **[ShadowBonn21](https://github.com/ShadowBonn21/lyricbridge)** · Fork 
 - Setup checklist with live status: notification access, notifications, service connection, battery and ColorOS auto-launch.
 - Manual lyrics search, "no lyrics for this song", and per-song / global timing adjustment.
 - Lyrics sources you can reorder and switch: your own `.lrc` files in a folder (UTF-8 or Shift_JIS), PetitLyrics, KuGou, LyricsPlus, Unison and lrclib.net. The added ones cover Japanese songs much better (see [Lyrics sources](#lyrics-sources)).
-- Settings for which players get lyrics, storage management, localized notification (English, Japanese, Russian — follows the system / per-app language).
+- Settings for which players get lyrics, what tapping the notification opens (Lyric Bridge or the playing app), storage management, localized notification (English, Japanese, Russian — follows the system / per-app language).
 
 ---
 

@@ -105,6 +105,9 @@ public class MediaListener extends NotificationListenerService
     private long nextTick = -1;
     private PendingIntent openIntent;
     private PendingIntent searchIntent;
+    /** 通知のタップ先。tapKey が変わったときだけ作り直す（getSessionActivity はプロセス間呼び出し）。 */
+    private PendingIntent tapIntent;
+    private String tapKey = "";
     /** 再生が止まったので通知を消した。次に出すときは歌詞も読み直させる。 */
     private boolean hiddenWhileStopped;
     /** Счётчик смены обложки: без него sig не менялся при новой картинке того же трека. */
@@ -779,7 +782,8 @@ public class MediaListener extends NotificationListenerService
             }
             String head = notifHead(line);
             String sub = notifSub();
-            String sig = head + "\u0000" + sub;
+            // タップ先の設定やプレイヤーが変わったら、同じ行でも出し直す
+            String sig = head + "\u0000" + sub + "\u0000" + currentTapKey();
             if (idx != lastIndex || !posted || !sig.equals(lastNotifSig)) {
                 lastIndex = idx;
                 lastNotifSig = sig;
@@ -1313,7 +1317,7 @@ public class MediaListener extends NotificationListenerService
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setShowWhen(false)
-                .setContentIntent(openIntent)
+                .setContentIntent(tapIntent())
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setCategory(Notification.CATEGORY_TRANSPORT);
 
@@ -1328,6 +1332,48 @@ public class MediaListener extends NotificationListenerService
         } catch (Throwable t) {
             Log.w(TAG, "notify", t);
         }
+    }
+
+    /**
+     * "" なら Lyric Bridge を開く。それ以外はプレイヤーのパッケージ名とセッション。
+     * プレイヤーが作り直したセッションの PendingIntent は古いものと違うことがあるので、セッションも見る。
+     */
+    private String currentTapKey() {
+        MediaController c = controller;
+        if (c == null || !Prefs.notifTapOpensPlayer(this)) {
+            return "";
+        }
+        return c.getPackageName() + "#" + System.identityHashCode(c);
+    }
+
+    /**
+     * 通知のタップ先。設定で選ばれていれば、プレイヤーが用意した再生画面を開く。
+     * 用意がなければプレイヤーの起動画面、それも無理なら Lyric Bridge を開く。
+     */
+    private PendingIntent tapIntent() {
+        String key = currentTapKey();
+        if (key.equals(tapKey) && tapIntent != null) {
+            return tapIntent;
+        }
+        PendingIntent pi = null;
+        MediaController c = controller;
+        if (!key.isEmpty() && c != null) {
+            try {
+                pi = c.getSessionActivity();
+            } catch (Throwable t) {
+                Log.w(TAG, "getSessionActivity", t);
+            }
+            if (pi == null) {
+                Intent launch = getPackageManager().getLaunchIntentForPackage(c.getPackageName());
+                if (launch != null) {
+                    pi = PendingIntent.getActivity(this, 2, launch,
+                            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                }
+            }
+        }
+        tapKey = key;
+        tapIntent = pi != null ? pi : openIntent;
+        return tapIntent;
     }
 
     private PendingIntent activityIntent(int requestCode, String screen) {

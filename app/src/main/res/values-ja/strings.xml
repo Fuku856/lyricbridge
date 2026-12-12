@@ -107,6 +107,10 @@
     <string name="cache_confirm_title">削除しますか？</string>
     <string name="cache_confirm_auto">保存済みの歌詞は、次に再生したときに取り直します。手動で選んだ歌詞は残ります。</string>
     <string name="cache_confirm_manual">手動で選んだ歌詞と「歌詞なし」の指定が消え、自動検索に戻ります。元に戻せません。</string>
+    <string name="notif_tap_title">通知をタップしたとき</string>
+    <string name="notif_tap_app">Lyric Bridge を開く</string>
+    <string name="notif_tap_player">再生中のアプリを開く</string>
+    <string name="notif_tap_player_desc">アプリに再生画面があればそこを開きます。「歌詞を検索」ボタンは今まで通り Lyric Bridge を開きます。</string>
     <string name="advanced_title">詳細</string>
     <string name="proxy_title">歌詞をメディアセッションとして公開</string>
     <string name="proxy_desc">ColorOS に歌詞を表示させるための仕組みです。デバッグ用。</string>
