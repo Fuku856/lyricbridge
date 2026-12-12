@@ -58,6 +58,12 @@ public class MediaListener extends NotificationListenerService
     private static final long SEEK_HOLD_MS = 1500;
     /** タイミング補正の連打をまとめる待ち時間。 */
     private static final long OFFSET_DEBOUNCE_MS = 500;
+    /**
+     * タイミングを変えたあと、ロック画面に「歌詞なし」を見せておく時間。
+     * 同じ曲のまま歌詞を差し替えると SystemUI が前の歌詞を使い続けることがあるので、一度空にしてから出し直す
+     * （v0.5 では探し直しの間にこの状態があり、それで読み直されていた）。
+     */
+    private static final long OFFSET_BLANK_MS = 400;
     /** 通知から開いたときに表示する画面。 */
     public static final String EXTRA_SCREEN = "screen";
     public static final String SCREEN_SEARCH = "search";
@@ -96,6 +102,10 @@ public class MediaListener extends NotificationListenerService
     /** いまの曲になった時刻。 */
     private long trackSince;
     private int jumpGen;
+    /** 歌詞を差し替えた回数。lyricInfo の songId に混ぜて、別の歌詞だと SystemUI に伝える。 */
+    private int lyricsGen;
+    /** 次のロック画面への公開では歌詞を出さない（タイミング変更の読み直し用）。 */
+    private boolean blankLyrics;
     /** プレイヤーがいなくなった時刻。いる間は -1。 */
     private long idleSince = -1;
     /** 通知を出したまま再生が止まった時刻。再生中は -1。 */
@@ -237,6 +247,29 @@ public class MediaListener extends NotificationListenerService
                     }
                     applyLyrics(raw, LyricBridgeState.current().getSource(), baseNeedsHeader);
                     lastIndex = Integer.MIN_VALUE;
+                    // まず「歌詞なし」を公開し、少し待ってから新しい時刻の歌詞を出す
+                    blankLyrics = true;
+                    lastMetaSig = "";
+                    jumpGen++;
+                    forcePush = true;
+                }
+                handler.removeCallbacks(showAfterBlank);
+                handler.postDelayed(showAfterBlank, OFFSET_BLANK_MS);
+                wake();
+            });
+        }
+    };
+
+    /** タイミング変更で空にしたロック画面へ、ずらした歌詞を出し直す。 */
+    private final Runnable showAfterBlank = new Runnable() {
+        @Override
+        public void run() {
+            safely("showAfterBlank", () -> {
+                synchronized (MediaListener.this) {
+                    if (!blankLyrics) {
+                        return;
+                    }
+                    blankLyrics = false;
                     lastMetaSig = "";
                     jumpGen++;
                     forcePush = true;
@@ -557,7 +590,12 @@ public class MediaListener extends NotificationListenerService
             lrcRaw = null;
             baseRaw = null;
             lastIndex = Integer.MIN_VALUE;
+            // 待っているタイミングの掛け直しは取りやめる。これから入る歌詞は今の補正で作られ、
+            // songId も変わる。残すと、曲送りの直後に次の曲の歌詞をわざわざ空にしてしまう
+            blankLyrics = false;
         }
+        handler.removeCallbacks(reapplyOffsetNow);
+        handler.removeCallbacks(showAfterBlank);
         String pkg = controller != null ? controller.getPackageName() : "";
         LyricBridgeState.setTrack(pkg, t, a, durLocal, trackId);
 
@@ -673,6 +711,7 @@ public class MediaListener extends NotificationListenerService
         }
         lines = parsed;
         lrcRaw = shifted;
+        lyricsGen++;
         lyricsStatus = LyricsStatus.FOUND;
         LyricBridgeState.setLines(source, parsed, offset);
     }
@@ -983,8 +1022,10 @@ public class MediaListener extends NotificationListenerService
         // инициализирует слой текста.
         push |= ensureProxy();
         String head = line != null && !line.isEmpty() ? line : title;
+        // タイミング変更の直後は、歌詞があっても一度「歌詞なし」として出す（showAfterBlank 参照）
+        boolean showLyrics = hasLyrics && !blankLyrics;
 
-        String sig = trackKey + "\u0000" + (hasLyrics ? head : "-") + "\u0000"
+        String sig = trackKey + "\u0000" + (showLyrics ? head : "-") + "\u0000"
                 + artUri + "\u0000" + artLoadedFor + "\u0000" + (artBitmap != null) + "\u0000" + artSeq;
 
         if (!sig.equals(lastMetaSig)) {
@@ -1004,8 +1045,9 @@ public class MediaListener extends NotificationListenerService
             mb.putString(MediaMetadata.METADATA_KEY_MEDIA_ID,
                     Integer.toHexString(trackKey.hashCode() ^ (jumpGen * 7919)));
 
-            int songId = Math.abs((title + artist).hashCode());
-            if (hasLyrics) {
+            // 歌詞を差し替えるたびに変える。同じ曲で同じ songId だと、SystemUI が前の歌詞を使い続けることがある
+            int songId = ((title + artist).hashCode() ^ (lyricsGen * 7919)) & 0x7fffffff;
+            if (showLyrics) {
                 mb.putText("ucar.media.metadata.LYRICS_WHOLE", raw);
                 mb.putString("lyricInfo", infoJson(title, artist, raw, false, songId));
             } else {
@@ -1031,7 +1073,7 @@ public class MediaListener extends NotificationListenerService
             }
             proxy.setMetadata(mb.build());
             if (BuildConfig.DEBUG) {
-                Log.i(TAG, "PUB pos=" + posMs + " lyrics=" + hasLyrics + " head=" + head);
+                Log.i(TAG, "PUB pos=" + posMs + " lyrics=" + showLyrics + " head=" + head);
             }
         }
 
