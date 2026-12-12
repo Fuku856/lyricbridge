@@ -13,7 +13,7 @@ Author: **[ShadowBonn21](https://github.com/ShadowBonn21/lyricbridge)** · Fork 
 - New Material 3 (Jetpack Compose) interface with Material You colors and dark theme.
 - Setup checklist with live status: notification access, notifications, service connection, battery and ColorOS auto-launch.
 - Manual lyrics search, "no lyrics for this song", and per-song / global timing adjustment.
-- Lyrics sources you can reorder and switch: your own `.lrc` files in a folder (UTF-8 or Shift_JIS) and lrclib.net.
+- Lyrics sources you can reorder and switch: your own `.lrc` files in a folder (UTF-8 or Shift_JIS), PetitLyrics, KuGou, LyricsPlus, Unison and lrclib.net. The added ones cover Japanese songs much better (see [Lyrics sources](#lyrics-sources)).
 - Settings for which players get lyrics, storage management, localized notification (English, Japanese, Russian — follows the system / per-app language).
 
 ---
@@ -25,7 +25,7 @@ ColorOS has a built-in "lyrics on lockscreen" layer, but it only turns on for pa
 LyricBridge gets around this:
 
 1. **Reads the active `MediaSession`** of any player through `NotificationListenerService` — the system exposes title, artist, duration, artwork and playback position.
-2. **Finds the lyrics** in the open [lrclib.net](https://lrclib.net) database, or takes them straight from the player's metadata when the player publishes LRC (`ucar.media.metadata.LYRICS_WHOLE`, `lyricInfo` — that is what QQ Music, Kugou and NetEase do).
+2. **Finds the lyrics** in the enabled [lyrics sources](#lyrics-sources), or takes them straight from the player's metadata when the player publishes LRC (`ucar.media.metadata.LYRICS_WHOLE`, `lyricInfo` — that is what QQ Music, Kugou and NetEase do).
 3. **Publishes its own proxy `MediaSession`** carrying the `lyricInfo` key (a JSON with `songName`, `artist`, `lyric`, `songId` and friends) — this is exactly what `LyricParser` inside SystemUI reads.
 4. **Masquerades as a whitelisted package** (`com.netease.cloudmusic`); otherwise ColorOS never enables the lyric layer.
 5. Transport controls — play/pause/next/prev/seek — are **forwarded to the real player**.
@@ -38,7 +38,10 @@ LyricBridge gets around this:
 | `ServiceGuard` | reconnects the listener after a drop, a reboot or an update, and checks it every 30 minutes |
 | `Lrc` | timestamped `.lrc` parser |
 | `LyricsApi` | lrclib client: exact lookup → field search → title search, with title and duration verification |
-| `LyricsRepository` | lookup order: your choice → enabled sources in your order (`LocalLrcProvider`, `LrclibProvider`); lrclib results are cached |
+| `LyricsRepository` | lookup order: your choice → cache → enabled sources in your order; network sources are asked at the same time |
+| `PetitLyricsProvider`, `KugouProvider`, `LyricsPlusProvider`, `UnisonProvider` | the added sources, each searching in the way that works best for it |
+| `Match` | checks that a result is the same song: title, artist (also under another spelling, e.g. Spitz / スピッツ) and length |
+| `XmlLyrics` | turns word-synced lyrics (PetitLyrics XML, TTML) into line-synced LRC |
 | `LyricsStore` | lyrics cache and manual choices on disk |
 | `MainActivity` + `ui/` | Compose screens: setup, now playing, search, settings |
 
@@ -49,6 +52,26 @@ Things discovered the hard way:
 - `speed` must be `0` when paused, otherwise the system drifts ahead in time.
 - On track change the accumulated LRC and artwork must be reset, otherwise the previous song's text or cover is shown.
 - A placeholder line at `[00:00.00]` cannot replace missing lyrics: ColorOS renders the panel only for real lyric lines.
+
+---
+
+## Lyrics sources
+
+| Source | What it is | Notes |
+|---|---|---|
+| Your `.lrc` files | a folder you pick | read every time, never cached |
+| [PetitLyrics](https://petitlyrics.com) | licensed Japanese synced lyrics (SyncPower) | needs a client ID at build time ([see below](#petitlyrics)); skipped without it |
+| KuGou | large Chinese music service, strong on J-pop, anime and Vocaloid | unofficial API; "title - artist" headers and "作词：" credit lines are removed |
+| [LyricsPlus](https://github.com/ibratabian17/lyricsplus) | combines Apple Music, QQ Music, Musixmatch and others | community-run mirrors, tried in turn |
+| [Unison](https://unison.betterlyrics.org) | community lyrics database by Better Lyrics | its license requires the credit "Lyrics from Unison · submitted by …", shown as the last lyric line and as links in the app |
+| [lrclib.net](https://lrclib.net) | open community database | |
+
+- The default order is the list above; you can change it and switch sources off under **Settings → Lyrics sources**.
+- All network sources are asked at the same time, and the result of the highest one in your order is used.
+- Every result is checked against the title, artist and length, so lyrics of a different song are not shown.
+- Found lyrics are cached. A song that no source has is remembered for a few days, and looked up again when you turn on another source.
+
+On 33 popular Japanese songs, KuGou found 33, lrclib 30, LyricsPlus 28 and Unison 5 (PetitLyrics was not measured).
 
 ---
 
@@ -82,6 +105,15 @@ Requirements: Android SDK (platform 37), JDK 17+ (the one bundled with Android S
 
 The APK is signed with the local debug key, which differs from the upstream releases: uninstall the upstream app before installing this fork.
 
+### PetitLyrics
+
+PetitLyrics needs a client ID, which is not in the source code. Without it the app builds normally and shows PetitLyrics as not configured.
+
+- Locally, add it to `local.properties`: `petit.clientAppId=...`
+- In CI, set the `PETIT_CLIENT_APP_ID` environment variable. The release workflow takes it from the repository secret of the same name.
+
+It may only contain letters, digits, `_`, `.` and `-`; anything else stops the build.
+
 ---
 
 ## Project layout
@@ -101,6 +133,11 @@ app/src/main/
     LocalLrcProvider.java  .lrc files from a chosen folder
     LrclibProvider.java    lrclib.net
     LyricsApi.java         lrclib client + JSON parsing
+    PetitLyricsProvider.java, KugouProvider.java, LyricsPlusProvider.java, UnisonProvider.java
+                           the added sources
+    Match.java             same-song check (title, artist, length)
+    XmlLyrics.java         word-synced XML / TTML → LRC
+    Net.java, Json.java    HTTP and JSON for the added sources
     Lrc.java               LRC parser and time shift
   res/                     strings (en, ja, ru), icons
 app/src/test/              unit tests
@@ -115,7 +152,15 @@ make_icons.py              icon generation
 - The package masquerade is a forced workaround: without root the lyric layer is not enabled for third-party packages.
 - For tracks with an instrumental intro the panel appears at the first real lyric line; the shell does not render placeholders.
 - Lyrics are matched by title and artist; rare editions and remixes may not be found.
+- KuGou and LyricsPlus are unofficial APIs and may change or stop working.
 - Lyrics are cached locally, so previously played tracks open instantly and offline.
+
+---
+
+## Credits
+
+- PetitLyrics lookup and song matching are based on [MusicBeatSP](https://github.com/Kdroidwin/MusicBeatSP) (GPLv3).
+- Lyrics come from PetitLyrics, KuGou, LyricsPlus, [Unison](https://unison.betterlyrics.org) (Unison Community License) and [lrclib.net](https://lrclib.net).
 
 ---
 
