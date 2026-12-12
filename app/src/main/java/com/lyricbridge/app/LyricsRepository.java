@@ -4,7 +4,9 @@ import android.content.Context;
 import android.util.Log;
 
 import java.util.ArrayList;
+import java.util.IdentityHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -134,46 +136,121 @@ public final class LyricsRepository {
         // 調べたソースの組み合わせも残し、ソースが増えたら調べ直す
         String missKey = missKey(providers);
         boolean miss = store.hasMiss(id, missKey);
-        for (LyricsProvider p : providers) {
-            try {
-                if (LyricsSource.LOCAL.equals(p.id())) {
-                    // 端末内のファイルは索引から速く引けるので保存しない（編集や削除もすぐ反映される）。
-                    Lookup l = p.fetch(artist, title, durSec, token);
+        // 保存済みの歌詞は、取得元のソースが今も有効なときだけ使う（無効にしたソースの歌詞を出し続けない）
+        boolean cacheUsable = cached != null && !LyricsSource.LOCAL.equals(cached.source)
+                && (LyricsSource.CACHE.equals(cached.source) || hasProvider(providers, cached.source));
+        boolean networkAllowed = !cacheUsable && durSec <= MAX_TRACK_SEC && !miss;
+        // ネットワークのソースには同時に問い合わせ、結果は設定の順に見る
+        Map<LyricsProvider, Pending> pending = null;
+        try {
+            for (LyricsProvider p : providers) {
+                try {
+                    if (LyricsSource.LOCAL.equals(p.id())) {
+                        // 端末内のファイルは索引から速く引けるので保存しない（編集や削除もすぐ反映される）。
+                        Lookup l = p.fetch(artist, title, durSec, token);
+                        if (l.kind == Lookup.Kind.FOUND) {
+                            return Result.found(l.raw, p.id());
+                        }
+                        continue;
+                    }
+                    if (cacheUsable) {
+                        return Result.found(cached.raw, cached.source);
+                    }
+                    if (!networkAllowed) {
+                        continue;
+                    }
+                    if (pending == null) {
+                        token.pause(NETWORK_DELAY_MS);
+                        if (token.isCancelled()) {
+                            return Result.FAILED;
+                        }
+                        pending = startAll(providers, artist, title, durSec, token);
+                        asked = true;
+                    }
+                    Lookup l = pending.get(p).await(p.id());
+                    if (token.isCancelled()) {
+                        return Result.FAILED;
+                    }
                     if (l.kind == Lookup.Kind.FOUND) {
+                        store.writeCache(id, l.raw, p.id());
                         return Result.found(l.raw, p.id());
                     }
-                    continue;
-                }
-                if (cached != null && !LyricsSource.LOCAL.equals(cached.source)) {
-                    return Result.found(cached.raw, cached.source);
-                }
-                if (durSec > MAX_TRACK_SEC || miss) {
-                    continue;
-                }
-                if (!asked) {
-                    token.pause(NETWORK_DELAY_MS);
-                }
-                if (token.isCancelled()) {
-                    return Result.FAILED;
-                }
-                asked = true;
-                Lookup l = p.fetch(artist, title, durSec, token);
-                if (l.kind == Lookup.Kind.FOUND) {
-                    store.writeCache(id, l.raw, p.id());
-                    return Result.found(l.raw, p.id());
-                }
-                if (l.kind == Lookup.Kind.ERROR) {
+                    if (l.kind == Lookup.Kind.ERROR) {
+                        failed = true;
+                    }
+                } catch (Throwable t) {
+                    Log.w(TAG, "provider " + p.id() + " failed", t);
                     failed = true;
                 }
-            } catch (Throwable t) {
-                Log.w(TAG, "provider " + p.id() + " failed", t);
-                failed = true;
+            }
+        } finally {
+            // 見つかった・曲が変わったなら、まだ走っているソースは残りのリクエストを送らない
+            if (pending != null) {
+                for (Pending x : pending.values()) {
+                    x.token.cancel();
+                }
             }
         }
         if (asked && !failed && !token.isCancelled()) {
             store.markMiss(id, missKey);
         }
         return failed ? Result.FAILED : Result.NOT_FOUND;
+    }
+
+    /** 1 つのソースへの問い合わせ。 */
+    private static final class Pending {
+        final FetchToken token;
+        final Future<Lookup> future;
+
+        Pending(FetchToken token, Future<Lookup> future) {
+            this.token = token;
+            this.future = future;
+        }
+
+        Lookup await(String id) {
+            try {
+                return future.get(FETCH_TIMEOUT_SEC, TimeUnit.SECONDS);
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                return Lookup.ERROR;
+            } catch (Throwable t) {
+                Log.w(TAG, "provider " + id + " failed", t);
+                token.cancel();
+                return Lookup.ERROR;
+            }
+        }
+    }
+
+    /** 1 つのソースを待つ上限。各ソースは自分のタイムアウトとリクエスト数の上限を持つので、念のため */
+    private static final long FETCH_TIMEOUT_SEC = 60;
+
+    private static final ExecutorService FETCH_POOL = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "LyricBridge-fetch");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private static Map<LyricsProvider, Pending> startAll(List<LyricsProvider> providers, String artist,
+                                                         String title, long durSec, FetchToken token) {
+        Map<LyricsProvider, Pending> out = new IdentityHashMap<>();
+        for (LyricsProvider p : providers) {
+            if (LyricsSource.LOCAL.equals(p.id())) {
+                continue;
+            }
+            FetchToken own = new FetchToken(token);
+            Callable<Lookup> task = () -> p.fetch(artist, title, durSec, own);
+            out.put(p, new Pending(own, FETCH_POOL.submit(task)));
+        }
+        return out;
+    }
+
+    private static boolean hasProvider(List<LyricsProvider> providers, String id) {
+        for (LyricsProvider p : providers) {
+            if (p.id().equals(id)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     /** ネットワークのソースの一覧（順番は問わない）。端末内のファイルは毎回見るので含めない。 */

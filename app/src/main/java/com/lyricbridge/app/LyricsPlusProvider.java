@@ -129,17 +129,7 @@ public final class LyricsPlusProvider implements LyricsProvider {
 
     /** 「アーティスト - 曲名」を [アーティスト, 曲名] に。その形でなければ null。 */
     static String[] splitQuery(String query) {
-        for (String dash : new String[]{" - ", " – ", " — "}) {
-            int at = query.indexOf(dash);
-            if (at > 0) {
-                String artist = query.substring(0, at).trim();
-                String title = query.substring(at + dash.length()).trim();
-                if (!artist.isEmpty() && !title.isEmpty()) {
-                    return new String[]{artist, title};
-                }
-            }
-        }
-        return null;
+        return Match.splitArtistTitle(query);
     }
 
     private static String getAny(String pathAndQuery) {

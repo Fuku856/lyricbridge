@@ -22,6 +22,8 @@ public final class Match {
     static final long EXACT_TOLERANCE_MS = 15_000L;
     /** 括弧を外して一致したときに許す長さの差（別バージョンの取り違えを防ぐため厳しめ） */
     static final long LOOSE_TOLERANCE_MS = 5_000L;
+    /** アーティストの表記が違うときに、同じ曲とみなす長さの差 */
+    static final long ALIAS_TOLERANCE_MS = 2_000L;
 
     private static final Pattern BRACKETS =
             Pattern.compile("[(\\[【〔《〈][^(\\[【〔《〈)\\]】〕》〉]*[)\\]】〕》〉]");
@@ -112,6 +114,38 @@ public final class Match {
      * @param wantMs 再生中の曲の長さ（不明なら 0）
      * @param candMs 候補の長さ（不明なら 0）
      */
+    /**
+     * アーティストの表記だけが違う同じ曲の点（Spitz / スピッツ、ハチ / 米津玄師）。
+     * 曲名が完全に同じで、長さの差が 2 秒以内のときだけ。{@link #score} より低い点にする。
+     * 長さが分からなければ -1。
+     */
+    public static int aliasScore(String wantTitle, long wantMs, String candTitle, long candMs) {
+        String wt = norm(wantTitle);
+        if (wt.isEmpty() || !wt.equals(norm(candTitle)) || wantMs <= 0 || candMs <= 0) {
+            return -1;
+        }
+        long diff = Math.abs(wantMs - candMs);
+        return diff > ALIAS_TOLERANCE_MS ? -1 : 50 + (int) Math.max(0, 15 - diff / 1000L);
+    }
+
+    /** 「アーティスト - 曲名」を [アーティスト, 曲名] に。その形でなければ null。 */
+    public static String[] splitArtistTitle(String query) {
+        if (query == null) {
+            return null;
+        }
+        for (String dash : new String[]{" - ", " – ", " — "}) {
+            int at = query.indexOf(dash);
+            if (at > 0) {
+                String artist = query.substring(0, at).trim();
+                String title = query.substring(at + dash.length()).trim();
+                if (!artist.isEmpty() && !title.isEmpty()) {
+                    return new String[]{artist, title};
+                }
+            }
+        }
+        return null;
+    }
+
     public static int score(String wantTitle, String wantArtist, long wantMs,
                             String candTitle, String candArtist, long candMs) {
         String wt = norm(wantTitle);

@@ -149,20 +149,40 @@ public final class PetitLyricsProvider implements LyricsProvider {
 
     @Override
     public List<Candidate> search(String query) throws IOException {
+        return search(query, null);
+    }
+
+    @Override
+    public List<Candidate> search(String query, Track track) throws IOException {
         Net.begin(null);
         try {
-            return Net.results(searchAll(query));
+            return Net.results(searchAll(query, track));
         } finally {
             Net.end();
         }
     }
 
-    private List<Candidate> searchAll(String query) {
+    /**
+     * 手動検索で送る [アーティスト, 曲名]（アーティストは空のことがある）。
+     * 再生中の曲で探しているなら、プレイヤーが教えてくれた曲名とアーティストを分けて送る。
+     * 「アーティスト - 曲名」の形ならそれを分け、どちらでもなければ検索語の全体を曲名として送る。
+     */
+    static String[] searchTerms(String query, Track track) {
+        if (track != null && !track.title.isEmpty()) {
+            return new String[]{track.artist, track.title};
+        }
+        String q = query == null ? "" : query.trim();
+        String[] split = Match.splitArtistTitle(q);
+        return split != null ? split : new String[]{"", q};
+    }
+
+    private List<Candidate> searchAll(String query, Track track) {
         List<Candidate> out = new ArrayList<>();
-        if (clientAppId.isEmpty() || query == null || query.trim().isEmpty()) {
+        String[] terms = searchTerms(query, track);
+        if (clientAppId.isEmpty() || terms[1].isEmpty()) {
             return out;
         }
-        for (Song s : parseSongs(searchRaw(query.trim(), "", 10))) {
+        for (Song s : parseSongs(searchRaw(terms[1], terms[0], 10))) {
             String synced = toLrc(s);
             String plain = synced == null && s.lyricsType == TYPE_PLAIN ? decode(s.lyricsData) : null;
             out.add(new Candidate(LyricsSource.PETIT, s.title, s.artist, s.album,

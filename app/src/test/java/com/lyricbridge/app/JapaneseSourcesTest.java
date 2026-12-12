@@ -346,4 +346,54 @@ public class JapaneseSourcesTest {
         // 最後の行が曲の終わりぎりぎりでも、行の後に出す
         assertEquals(200_500L, UnisonProvider.creditTime(200_000, 200_800));
     }
+
+    // ---- アーティストの表記違い・手動検索 ----
+
+    private static KugouProvider.Hit song(String title, String artist, long ms) {
+        return new KugouProvider.Hit(title, artist, ms, "h" + title + artist + ms, null);
+    }
+
+    @Test
+    public void kugouAcceptsTheSameSongUnderAnotherArtistName() {
+        List<KugouProvider.Hit> ranked = KugouProvider.ranked(Arrays.asList(
+                song("チェリー", "Spitz", 259_000),
+                song("チェリー", "Spitz", 277_000),
+                song("ロビンソン", "Spitz", 261_000)), "チェリー", "スピッツ", 260_000, true);
+        assertEquals(1, ranked.size());
+        assertEquals(259_000, ranked.get(0).durationMs);
+        // 歌詞の検索（別名を許さない）では今までどおり採らない
+        assertTrue(KugouProvider.ranked(Arrays.asList(song("チェリー", "Spitz", 259_000)),
+                "チェリー", "スピッツ", 260_000).isEmpty());
+    }
+
+    @Test
+    public void kugouAliasNeedsOneArtist() {
+        // 長さの近い別の人のカバーが混ざるなら、どれが本人か分からないので採らない
+        assertTrue(KugouProvider.ranked(Arrays.asList(
+                song("マトリョシカ", "米津玄師", 198_000),
+                song("マトリョシカ", "マヨエ", 200_000)), "マトリョシカ", "ハチ", 199_000, true).isEmpty());
+        assertEquals(2, KugouProvider.ranked(Arrays.asList(
+                song("マトリョシカ", "米津玄師", 198_000),
+                song("マトリョシカ", "米津玄師、初音ミク、GUMI", 199_000)), "マトリョシカ", "ハチ", 199_000, true).size());
+    }
+
+    @Test
+    public void kugouArtistMatchComesBeforeAlias() {
+        List<KugouProvider.Hit> ranked = KugouProvider.ranked(Arrays.asList(
+                song("Song", "Other", 200_000),
+                song("Song", "A", 203_000)), "Song", "A", 200_000, true);
+        assertEquals("A", ranked.get(0).artist);
+        assertEquals(-1, Match.aliasScore("Song", 0, "Song", 200_000));
+        assertEquals(-1, Match.aliasScore("Song", 200_000, "Song", 203_000));
+    }
+
+    @Test
+    public void petitManualSearchUsesThePlayingTrack() {
+        assertEquals(Arrays.asList("YOASOBI", "怪物"), Arrays.asList(
+                PetitLyricsProvider.searchTerms("YOASOBI 怪物", new LyricsProvider.Track("YOASOBI", "怪物", 205))));
+        assertEquals(Arrays.asList("Ado", "うっせぇわ"),
+                Arrays.asList(PetitLyricsProvider.searchTerms("Ado - うっせぇわ", null)));
+        assertEquals(Arrays.asList("", "うっせぇわ"),
+                Arrays.asList(PetitLyricsProvider.searchTerms(" うっせぇわ ", null)));
+    }
 }

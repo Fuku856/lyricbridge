@@ -35,7 +35,8 @@ public class LyricsRepositoryTest {
         final String id;
         String raw;
         boolean offline;
-        int calls;
+        long delayMs;
+        volatile int calls;
 
         Fake(String id) {
             this.id = id;
@@ -49,6 +50,13 @@ public class LyricsRepositoryTest {
         @Override
         public Lookup fetch(String artist, String title, long durationSec, FetchToken token) {
             calls++;
+            if (delayMs > 0) {
+                try {
+                    Thread.sleep(delayMs);
+                } catch (InterruptedException e) {
+                    return Lookup.ERROR;
+                }
+            }
             return offline ? Lookup.ERROR : Lookup.of(raw);
         }
 
@@ -212,5 +220,38 @@ public class LyricsRepositoryTest {
         Fake kugou = new Fake(LyricsSource.KUGOU);
         assertEquals(LyricsRepository.missKey(Arrays.<LyricsProvider>asList(local, kugou, lrclib)),
                 LyricsRepository.missKey(Arrays.<LyricsProvider>asList(lrclib, kugou)));
+    }
+
+    @Test
+    public void cacheFromDisabledSourceIsNotUsed() {
+        store.writeCache(ID, "[00:01.00]kugou", LyricsSource.KUGOU);
+        lrclib.raw = "[00:01.00]net";
+        // KuGou を無効にした（一覧に無い）ので、保存済みの KuGou の歌詞は使わず探し直す
+        assertEquals("[00:01.00]net", resolve(local, lrclib).raw);
+        assertEquals(LyricsSource.LRCLIB, store.readCache(ID).source);
+    }
+
+    @Test
+    public void higherSourceWinsEvenWhenSlower() {
+        Fake kugou = new Fake(LyricsSource.KUGOU);
+        kugou.raw = "[00:01.00]kugou";
+        kugou.delayMs = 300;
+        lrclib.raw = "[00:01.00]net";
+        assertEquals(LyricsSource.KUGOU, resolve(local, kugou, lrclib).source);
+    }
+
+    @Test
+    public void networkSourcesAreAskedAtTheSameTime() {
+        Fake kugou = new Fake(LyricsSource.KUGOU);
+        kugou.delayMs = 400;
+        lrclib.delayMs = 400;
+        long t0 = System.nanoTime();
+        assertNull(resolve(local, kugou, lrclib).raw);
+        long ms = (System.nanoTime() - t0) / 1_000_000L;
+        // 1 つずつなら 500 (待ち) + 400 + 400 ms かかる
+        assertTrue("took " + ms + " ms", ms < LyricsRepository.NETWORK_DELAY_MS + 700);
+        assertEquals(1, kugou.calls);
+        assertEquals(1, lrclib.calls);
+        assertTrue(store.hasMiss(ID));
     }
 }

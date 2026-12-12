@@ -71,8 +71,9 @@ public final class KugouProvider implements LyricsProvider {
         int[] budget = {MAX_REQUESTS};
 
         // 1-2. 曲の hash から歌詞を引く（曲そのものに紐づくので取り違えが少ない）
+        // 曲の検索はアーティストも入れて引くので、KuGou 側の表記（Spitz、米津玄師）でも同じ曲とみなせる
         List<Hit> songs = ranked(parseSongs(get(budget, SONG_SEARCH
-                + "?format=json&page=1&pagesize=8&showtype=1&keyword=" + Net.enc(keyword))), t, a, wantMs);
+                + "?format=json&page=1&pagesize=8&showtype=1&keyword=" + Net.enc(keyword))), t, a, wantMs, true);
         for (int k = 0; k < songs.size() && k < MAX_HASHES; k++) {
             Hit song = songs.get(k);
             long dur = wantMs > 0 ? wantMs : song.durationMs;
@@ -142,10 +143,26 @@ public final class KugouProvider implements LyricsProvider {
 
     /** Match の点数が付いた候補だけを、点の高い順に。 */
     static List<Hit> ranked(List<Hit> hits, String title, String artist, long wantMs) {
+        return ranked(hits, title, artist, wantMs, false);
+    }
+
+    /**
+     * @param allowAlias アーティストの表記が違っても、曲名が同じで長さがほぼ同じなら残す
+     *                   （{@link Match#aliasScore}）。ただし、そうした候補のアーティストが
+     *                   食い違う（別の人のカバーが混ざる）ときは、取り違えを避けて残さない
+     */
+    static List<Hit> ranked(List<Hit> hits, String title, String artist, long wantMs, boolean allowAlias) {
         List<Hit> ok = new ArrayList<>();
         List<Integer> scores = new ArrayList<>();
+        List<Hit> aliases = new ArrayList<>();
         for (Hit h : hits) {
             int sc = Match.score(title, artist, wantMs, h.title, h.artist, h.durationMs);
+            if (sc < 0 && allowAlias) {
+                sc = Match.aliasScore(title, wantMs, h.title, h.durationMs);
+                if (sc >= 0) {
+                    aliases.add(h);
+                }
+            }
             if (sc < 0) {
                 continue;
             }
@@ -156,7 +173,21 @@ public final class KugouProvider implements LyricsProvider {
             ok.add(pos, h);
             scores.add(pos, sc);
         }
+        if (!aliases.isEmpty() && !sameArtists(aliases)) {
+            ok.removeAll(aliases);
+        }
         return ok;
+    }
+
+    /** どの候補のアーティストも、最初の候補のアーティストと重なるか。 */
+    private static boolean sameArtists(List<Hit> hits) {
+        List<String> first = Match.artists(hits.get(0).artist);
+        for (Hit h : hits) {
+            if (!Match.artistOverlap(first, Match.artists(h.artist))) {
+                return false;
+            }
+        }
+        return true;
     }
 
     static List<Hit> parseSongs(String body) {
