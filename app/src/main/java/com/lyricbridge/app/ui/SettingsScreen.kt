@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
@@ -27,6 +29,7 @@ import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,6 +47,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import com.lyricbridge.app.LastExit
@@ -63,6 +67,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         item { SourcesSection() }
         item { TimingSection() }
         item { AppsSection() }
+        item { NotificationSection() }
         item { CacheSection() }
         item { AdvancedSection() }
         item { AboutSection() }
@@ -258,6 +263,47 @@ private fun AppsSection() {
                 RowText(app.label, app.pkg, Modifier.weight(1f))
             }
         }
+    }
+}
+
+// ---- 通知 ----
+
+@Composable
+private fun NotificationSection() {
+    val ctx = LocalContext.current
+    var player by remember { mutableStateOf(Prefs.notifTapOpensPlayer(ctx)) }
+    fun choose(on: Boolean) {
+        if (on == player) return
+        player = on
+        Prefs.setNotifTapOpensPlayer(ctx, on)
+        // 出ている通知のタップ先も差し替えさせる
+        LyricBridgeState.hooks?.refreshSessions()
+    }
+    Group(stringResource(R.string.notif_tap_title)) {
+        Column(Modifier.selectableGroup()) {
+            RadioRow(!player, stringResource(R.string.notif_tap_app), null) { choose(false) }
+            GroupDivider()
+            RadioRow(
+                player,
+                stringResource(R.string.notif_tap_player),
+                stringResource(R.string.notif_tap_player_desc),
+            ) { choose(true) }
+        }
+    }
+}
+
+@Composable
+private fun RadioRow(selected: Boolean, title: String, desc: String?, onClick: () -> Unit) {
+    Row(
+        Modifier
+            .fillMaxWidth()
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .padding(RowPadding),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        HSpace(16)
+        RowText(title, desc, Modifier.weight(1f))
     }
 }
 

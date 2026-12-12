@@ -19,6 +19,7 @@ object Prefs {
     private const val SOURCE_ORDER = "source_order"
     private const val SOURCE_DISABLED = "source_disabled"
     private const val LOCAL_TREE = "local_tree_uri"
+    private const val NOTIF_TAP_PLAYER = "notif_tap_player"
 
     const val SOURCE_LOCAL = "local"
     const val SOURCE_LRCLIB = "lrclib"
@@ -44,6 +45,16 @@ object Prefs {
 
     @JvmStatic
     fun setProxyEnabled(ctx: Context, on: Boolean) = sp(ctx).edit().putBoolean(PROXY, on).apply()
+
+    // ---- 通知 ----
+
+    /** 通知をタップしたとき、Lyric Bridge ではなく再生中のアプリを開く。 */
+    @JvmStatic
+    fun notifTapOpensPlayer(ctx: Context): Boolean = sp(ctx).getBoolean(NOTIF_TAP_PLAYER, false)
+
+    @JvmStatic
+    fun setNotifTapOpensPlayer(ctx: Context, on: Boolean) =
+        sp(ctx).edit().putBoolean(NOTIF_TAP_PLAYER, on).apply()
 
     // ---- 対象アプリ ----
 
