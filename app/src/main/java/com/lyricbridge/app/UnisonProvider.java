@@ -49,23 +49,54 @@ public final class UnisonProvider implements LyricsProvider {
         }
         String t = title.trim();
         String a = artist == null ? "" : artist.trim();
+        long wantMs = durationSec * 1000L;
+        // 長さは送らない。サーバーは ±2 秒で絞るので、少し長さの違う版で外れる（YOASOBI「アイドル」）。
+        // 同じ曲かどうかはこちらで確かめる（長さは ±15 秒まで）
         StringBuilder url = new StringBuilder(BASE).append("/lyrics?song=").append(Net.enc(t));
         if (!a.isEmpty()) {
             url.append("&artist=").append(Net.enc(a));
         }
-        if (durationSec > 0) {
-            url.append("&duration=").append(durationSec); // サーバー側で ±2 秒に絞る
-        }
         Map<String, Object> data = data(Net.get(url.toString(), TIMEOUT_MS));
+        if (data == null || pickScore(data, t, a, wantMs) < 0) {
+            // アーティストの表記が違うと当たらない（Official髭男dism / Official Hige Dandism）。曲名で検索して照合する
+            data = searchByTitle(t, a, wantMs);
+        }
         if (data == null) {
             return null;
         }
-        // サーバーの照合に加えて、こちらでも同じ曲か確かめる
         long candMs = Math.round(Json.num(data, "duration", 0) * 1000);
-        if (Match.score(t, a, durationSec * 1000L, Json.str(data, "song"), Json.str(data, "artist"), candMs) < 0) {
+        return toLrc(data, durationSec > 0 ? wantMs : candMs);
+    }
+
+    /** 同じ曲としての点。違う曲なら -1。 */
+    static int pickScore(Map<String, Object> item, String title, String artist, long wantMs) {
+        long candMs = Math.round(Json.num(item, "duration", 0) * 1000);
+        String ct = Json.str(item, "song");
+        return Math.max(Match.score(title, artist, wantMs, ct, Json.str(item, "artist"), candMs),
+                Match.aliasScore(title, wantMs, ct, candMs));
+    }
+
+    /** 曲名で検索し、いちばん合う曲の歌詞（data）。無ければ null。 */
+    private static Map<String, Object> searchByTitle(String title, String artist, long wantMs) {
+        Map<String, Object> root = Json.obj(Json.parse(Net.get(BASE + "/lyrics/search?q=" + Net.enc(title), TIMEOUT_MS)));
+        if (root == null || !Json.bool(root, "success")) {
             return null;
         }
-        return toLrc(data, durationSec > 0 ? durationSec * 1000L : candMs);
+        String bestId = null;
+        int best = -1;
+        for (Object o : Json.arr(root, "data")) {
+            Map<String, Object> item = Json.obj(o);
+            int sc = pickScore(item, title, artist, wantMs);
+            if (sc > best && Json.str(item, "id") != null) {
+                best = sc;
+                bestId = Json.str(item, "id");
+            }
+        }
+        if (bestId == null) {
+            return null;
+        }
+        // 照合は検索結果で済んでいる（本文の応答には長さが無いことがあり、照合し直すと表記違いで外れる）
+        return data(Net.get(BASE + "/lyrics/" + Net.enc(bestId), TIMEOUT_MS));
     }
 
     @Override

@@ -396,4 +396,31 @@ public class JapaneseSourcesTest {
         assertEquals(Arrays.asList("", "うっせぇわ"),
                 Arrays.asList(PetitLyricsProvider.searchTerms(" うっせぇわ ", null)));
     }
+
+    // ---- ソースごとの検索方法 ----
+
+    private static Map<String, Object> json(String s) {
+        return Json.obj(Json.parse(s));
+    }
+
+    @Test
+    public void lyricsPlusRejectsACoverChosenByLength() {
+        Map<String, Object> cover = json("{\"processingTime\":{\"selectedSongMetadata\":"
+                + "{\"title\":\"廻廻奇譚 (Cover)\",\"artist\":\"Roselia\",\"duration\":224}}}");
+        assertFalse(LyricsPlusProvider.sameSong(cover, "廻廻奇譚", "Eve", 224_000));
+        Map<String, Object> alias = json("{\"processingTime\":{\"selectedSongMetadata\":"
+                + "{\"title\":\"チェリー\",\"artist\":\"Spitz\",\"duration\":259}}}");
+        assertTrue(LyricsPlusProvider.sameSong(alias, "チェリー", "スピッツ", 260_000));
+        assertTrue(LyricsPlusProvider.sameSong(json("{\"lyrics\":[]}"), "x", "y", 0));
+    }
+
+    @Test
+    public void unisonMatchesAnotherSpellingOfTheArtist() {
+        Map<String, Object> item = json("{\"song\":\"Pretender\",\"artist\":\"Official Hige Dandism\",\"duration\":327}");
+        assertTrue(UnisonProvider.pickScore(item, "Pretender", "Official髭男dism", 326_000) >= 0);
+        // 長さが分からなければ、アーティスト違いは採らない
+        assertEquals(-1, UnisonProvider.pickScore(item, "Pretender", "Official髭男dism", 0));
+        Map<String, Object> other = json("{\"song\":\"Sad\",\"artist\":\"Lemon Demon\",\"duration\":200}");
+        assertEquals(-1, UnisonProvider.pickScore(other, "Lemon", "米津玄師", 256_000));
+    }
 }

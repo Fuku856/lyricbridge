@@ -116,15 +116,53 @@ public final class KugouProvider implements LyricsProvider {
 
     @Override
     public List<Candidate> search(String query) throws IOException {
+        return search(query, null);
+    }
+
+    @Override
+    public List<Candidate> search(String query, Track track) throws IOException {
         Net.begin(null);
         try {
-            return Net.results(searchAll(query));
+            return Net.results(searchAll(query, track));
         } finally {
             Net.end();
         }
     }
 
-    private List<Candidate> searchAll(String query) {
+    /**
+     * 手動検索。歌詞の検索は曲名だけ・「アーティスト 曲名」ではほとんど当たらない（日本の曲 33 曲で 0 / 16 曲）。
+     * 曲の検索は「曲名 アーティスト」で 33 曲、「アーティスト 曲名」で 32 曲当たるので、曲から歌詞を引く。
+     */
+    private List<Candidate> searchAll(String query, Track track) {
+        List<Candidate> out = new ArrayList<>();
+        String keyword = track != null && !track.title.isEmpty()
+                ? (Match.stripBrackets(track.title) + " " + Match.primaryArtist(track.artist)).trim()
+                : query == null ? "" : query.trim();
+        if (keyword.isEmpty()) {
+            return out;
+        }
+        int[] budget = {1 + 2 * MAX_SEARCH_RESULTS};
+        List<Hit> songs = parseSongs(get(budget, SONG_SEARCH
+                + "?format=json&page=1&pagesize=8&showtype=1&keyword=" + Net.enc(keyword)));
+        for (int k = 0; k < songs.size() && out.size() < MAX_SEARCH_RESULTS; k++) {
+            Hit song = songs.get(k);
+            List<Hit> lyrics = parseLyricCandidates(get(budget, LYRIC_SEARCH + "?ver=1&man=yes&client=pc&hash="
+                    + Net.enc(song.key) + (song.durationMs > 0 ? "&duration=" + song.durationMs : "")));
+            if (lyrics.isEmpty()) {
+                continue;
+            }
+            String lrc = download(budget, lyrics.get(0), song.title, song.artist);
+            out.add(new Candidate(LyricsSource.KUGOU, song.title, song.artist, "",
+                    song.durationMs > 0 ? Math.round(song.durationMs / 1000.0) : 0L, lrc, null));
+        }
+        if (!out.isEmpty()) {
+            return out;
+        }
+        return searchLyrics(query);
+    }
+
+    /** 曲が見つからなかったときの手動検索：歌詞を直接キーワードで探す。 */
+    private List<Candidate> searchLyrics(String query) {
         List<Candidate> out = new ArrayList<>();
         if (query == null || query.trim().isEmpty()) {
             return out;

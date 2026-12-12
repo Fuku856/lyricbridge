@@ -114,6 +114,16 @@ public final class LyricsApi {
         return parseCandidates(get(LyricsApi::request, "https://lrclib.net/api/search?q=" + enc(query.trim())));
     }
 
+    /** 曲名とアーティストを分けて探す。「アーティスト 曲名」の自由検索より、目的の曲が上に来る。 */
+    public static List<Candidate> searchFields(String title, String artist) throws IOException {
+        if (title == null || title.trim().isEmpty()) {
+            return new ArrayList<>();
+        }
+        String url = "https://lrclib.net/api/search?track_name=" + enc(title.trim())
+                + (artist == null || artist.trim().isEmpty() ? "" : "&artist_name=" + enc(artist.trim()));
+        return parseCandidates(get(LyricsApi::request, url));
+    }
+
     static List<Candidate> parseCandidates(String body) {
         List<Candidate> out = new ArrayList<>();
         for (String o : splitObjects(body)) {

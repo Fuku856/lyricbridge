@@ -56,24 +56,31 @@ public final class LyricsPlusProvider implements LyricsProvider {
         if (a.isEmpty()) {
             return null; // API はアーティストが無いと 400 を返す
         }
-        StringBuilder q = new StringBuilder("/v2/lyrics/get?title=").append(Net.enc(t))
-                .append("&artist=").append(Net.enc(a));
-        if (durationSec > 0) {
-            q.append("&duration=").append(durationSec);
+        String q = "/v2/lyrics/get?title=" + Net.enc(t) + "&artist=" + Net.enc(a);
+        long wantMs = durationSec * 1000L;
+        // 長さを付けると当たる曲が増える（日本の曲 33 曲で 26 → 27 曲）が、長さの近い別の人のカバーを
+        // 選ぶこともある（Eve「廻廻奇譚」→ Roselia のカバー）。そのときは長さなしで聞き直す
+        Map<String, Object> root = Json.obj(Json.parse(getAny(durationSec > 0 ? q + "&duration=" + durationSec : q)));
+        if (durationSec > 0 && root != null && !sameSong(root, t, a, wantMs)) {
+            root = Json.obj(Json.parse(getAny(q)));
         }
-        Map<String, Object> root = Json.obj(Json.parse(getAny(q.toString())));
-        if (root == null) {
+        if (root == null || !sameSong(root, t, a, wantMs)) {
             return null;
         }
-        // サーバーが選んだ曲が本当に同じ曲か確かめる（分からなければサーバーを信じる）
-        Map<String, Object> meta = Json.obj(Json.obj(root, "processingTime"), "selectedSongMetadata");
-        if (meta != null && Json.str(meta, "title") != null) {
-            long candMs = Math.round(Json.num(meta, "duration", 0) * 1000);
-            if (Match.score(t, a, durationSec * 1000L, Json.str(meta, "title"), Json.str(meta, "artist"), candMs) < 0) {
-                return null;
-            }
-        }
         return toLrc(root, t, a);
+    }
+
+    /** サーバーが選んだ曲が同じ曲か。曲の情報が無ければサーバーを信じる。 */
+    static boolean sameSong(Map<String, Object> root, String title, String artist, long wantMs) {
+        Map<String, Object> meta = Json.obj(Json.obj(root, "processingTime"), "selectedSongMetadata");
+        if (meta == null || Json.str(meta, "title") == null) {
+            return true;
+        }
+        long candMs = Math.round(Json.num(meta, "duration", 0) * 1000);
+        String ct = Json.str(meta, "title");
+        // アーティストも付けて聞いているので、表記違い（Spitz / スピッツ）は曲名と長さで判断する
+        return Match.score(title, artist, wantMs, ct, Json.str(meta, "artist"), candMs) >= 0
+                || Match.aliasScore(title, wantMs, ct, candMs) >= 0;
     }
 
     @Override

@@ -1,7 +1,10 @@
 package com.lyricbridge.app;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
 /** lrclib.net（有志が投稿する公開データベース）。 */
 final class LrclibProvider implements LyricsProvider {
@@ -25,5 +28,32 @@ final class LrclibProvider implements LyricsProvider {
     @Override
     public List<Candidate> search(String query) throws IOException {
         return LyricsApi.search(query);
+    }
+
+    /**
+     * 再生中の曲で探しているなら、曲名とアーティストを分けた検索を先に並べる。
+     * 自由検索（「アーティスト 曲名」）は見つかる曲の数は同じでも、目的の曲が先頭に来にくい
+     * （日本の曲 33 曲で、先頭に来たのは自由検索 13 曲、分けた検索 29 曲）。
+     */
+    @Override
+    public List<Candidate> search(String query, Track track) throws IOException {
+        if (track == null || track.title.isEmpty()) {
+            return search(query);
+        }
+        List<Candidate> out = new ArrayList<>(LyricsApi.searchFields(track.title, track.artist));
+        Set<String> seen = new HashSet<>();
+        for (Candidate c : out) {
+            seen.add(key(c));
+        }
+        for (Candidate c : search(query)) {
+            if (seen.add(key(c))) {
+                out.add(c);
+            }
+        }
+        return out;
+    }
+
+    private static String key(Candidate c) {
+        return c.trackName + "\n" + c.artistName + "\n" + c.durationSec + "\n" + c.syncedLyrics;
     }
 }
