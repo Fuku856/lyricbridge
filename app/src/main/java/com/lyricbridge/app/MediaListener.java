@@ -105,7 +105,7 @@ public class MediaListener extends NotificationListenerService
     private long nextTick = -1;
     private PendingIntent openIntent;
     private PendingIntent searchIntent;
-    /** 通知のタップ先。tapKey が変わったときだけ作り直す（getSessionActivity はプロセス間呼び出し）。 */
+    /** 通知と代理セッションのタップ先。tapKey が変わったときだけ作り直す。 */
     private PendingIntent tapIntent;
     private String tapKey = "";
     /** 再生が止まったので通知を消した。次に出すときは歌詞も読み直させる。 */
@@ -208,6 +208,21 @@ public class MediaListener extends NotificationListenerService
                     wake();
                 }
             });
+        }
+
+        /** TapActivity から、タップした時点で呼ばれる。どちらもメインスレッド。 */
+        @Override
+        public PendingIntent playerActivity() {
+            MediaController c = controller;
+            if (c == null) {
+                return null;
+            }
+            try {
+                return c.getSessionActivity();
+            } catch (Throwable t) {
+                Log.w(TAG, "getSessionActivity", t);
+                return null;
+            }
         }
     };
 
@@ -907,6 +922,8 @@ public class MediaListener extends NotificationListenerService
                 fwd(1);
             }
         });
+        // ColorOS のロック画面やライブアラートは、このセッションの画面を開く
+        proxy.setSessionActivity(tapIntent());
         proxy.setActive(true);
         return true;
     }
@@ -1304,10 +1321,7 @@ public class MediaListener extends NotificationListenerService
         if (nm == null) {
             return;
         }
-        if (openIntent == null) {
-            openIntent = activityIntent(0, null);
-            searchIntent = activityIntent(1, SCREEN_SEARCH);
-        }
+        ensureIntents();
 
         Notification.Builder b = new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_lyrics)
@@ -1334,45 +1348,44 @@ public class MediaListener extends NotificationListenerService
         }
     }
 
-    /**
-     * "" なら Lyric Bridge を開く。それ以外はプレイヤーのパッケージ名とセッション。
-     * プレイヤーが作り直したセッションの PendingIntent は古いものと違うことがあるので、セッションも見る。
-     */
+    private void ensureIntents() {
+        if (openIntent == null) {
+            openIntent = activityIntent(0, null);
+            searchIntent = activityIntent(1, SCREEN_SEARCH);
+        }
+    }
+
+    /** "" なら Lyric Bridge を開く。それ以外は再生中のプレイヤーのパッケージ名。 */
     private String currentTapKey() {
         MediaController c = controller;
         if (c == null || !Prefs.notifTapOpensPlayer(this)) {
             return "";
         }
-        return c.getPackageName() + "#" + System.identityHashCode(c);
+        return c.getPackageName();
     }
 
     /**
-     * 通知のタップ先。設定で選ばれていれば、プレイヤーが用意した再生画面を開く。
-     * 用意がなければプレイヤーの起動画面、それも無理なら Lyric Bridge を開く。
+     * 通知と代理セッションのタップ先。設定でプレイヤーを開くと選ばれていれば TapActivity が受け、
+     * タップした時点でプレイヤーの再生画面を開く（開けなければ起動画面、それも無理なら Lyric Bridge）。
      */
     private PendingIntent tapIntent() {
+        ensureIntents();
         String key = currentTapKey();
-        if (key.equals(tapKey) && tapIntent != null) {
-            return tapIntent;
-        }
-        PendingIntent pi = null;
-        MediaController c = controller;
-        if (!key.isEmpty() && c != null) {
-            try {
-                pi = c.getSessionActivity();
-            } catch (Throwable t) {
-                Log.w(TAG, "getSessionActivity", t);
+        if (tapIntent == null || !key.equals(tapKey)) {
+            tapKey = key;
+            if (key.isEmpty()) {
+                tapIntent = openIntent;
+            } else {
+                Intent i = new Intent(this, TapActivity.class)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_ANIMATION)
+                        .putExtra(TapActivity.EXTRA_PACKAGE, key);
+                tapIntent = PendingIntent.getActivity(this, 2, i,
+                        PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             }
-            if (pi == null) {
-                Intent launch = getPackageManager().getLaunchIntentForPackage(c.getPackageName());
-                if (launch != null) {
-                    pi = PendingIntent.getActivity(this, 2, launch,
-                            PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
-                }
+            if (proxy != null) {
+                proxy.setSessionActivity(tapIntent);
             }
         }
-        tapKey = key;
-        tapIntent = pi != null ? pi : openIntent;
         return tapIntent;
     }
 

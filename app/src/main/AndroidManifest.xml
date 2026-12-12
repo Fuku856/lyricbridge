@@ -34,6 +34,15 @@
             </intent-filter>
         </activity>
 
+        <!-- 通知のタップを受けて、再生中のアプリを開く。画面は出さず、履歴にも残さない -->
+        <activity
+            android:name="com.lyricbridge.app.TapActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
+
         <service
             android:name="com.lyricbridge.app.MediaListener"
             android:exported="false"

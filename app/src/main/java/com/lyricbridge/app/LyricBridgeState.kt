@@ -1,5 +1,7 @@
 package com.lyricbridge.app
 
+import android.app.PendingIntent
+
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,6 +63,9 @@ interface ServiceHooks {
 
     /** 対象アプリの除外や公開のオン・オフを反映するために、セッションを選び直す。 */
     fun refreshSessions()
+
+    /** 再生中のプレイヤーが用意した画面（ふつうは再生画面）。なければ null。 */
+    fun playerActivity(): PendingIntent?
 }
 
 object LyricBridgeState {
