@@ -87,6 +87,11 @@ public final class Net {
         return list;
     }
 
+    /** 相手は答えたが、使えない答えだった（ID の拒否など）。通信の失敗と同じく ERROR にする */
+    static void fail() {
+        markFailed();
+    }
+
     private static void markFailed() {
         Call c = CALL.get();
         if (c != null) {

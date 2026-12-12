@@ -90,6 +90,8 @@
     <string name="source_lrclib_desc">Open, community-made database</string>
     <string name="source_petit_desc">Licensed synced lyrics, best for Japanese songs</string>
     <string name="source_petit_missing">Not available in this build (no client ID), so it is skipped.</string>
+    <string name="source_petit_rejected">PetitLyrics rejected the client ID (code %1$s). The ID may no longer be valid; build with a new one.</string>
+    <string name="source_petit_error">PetitLyrics returned an error (code %1$s). It is skipped until it answers normally again.</string>
     <string name="source_kugou_desc">Chinese music service with many official J-pop and anime lyrics</string>
     <string name="source_lyricsplus_desc">Searches Apple Music, QQ Music and more (community-run server)</string>
     <string name="source_unison_desc">Lyrics submitted by Better Lyrics users</string>

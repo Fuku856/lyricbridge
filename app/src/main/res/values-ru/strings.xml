@@ -88,6 +88,8 @@
     <string name="source_lrclib_desc">Открытая база, которую пополняют пользователи</string>
     <string name="source_petit_desc">Лицензированные синхронизированные тексты, лучше всего для японских песен</string>
     <string name="source_petit_missing">В этой сборке не настроен (нет client ID), поэтому пропускается.</string>
+    <string name="source_petit_rejected">PetitLyrics отклонил client ID (код %1$s). Возможно, ID больше не действует: соберите приложение с новым.</string>
+    <string name="source_petit_error">PetitLyrics вернул ошибку (код %1$s). Пока он не ответит нормально, текст ищется в других источниках.</string>
     <string name="source_kugou_desc">Китайский музыкальный сервис, много официальных текстов J-pop и аниме</string>
     <string name="source_lyricsplus_desc">Ищет в Apple Music, QQ Music и других (сервер сообщества)</string>
     <string name="source_unison_desc">Тексты от пользователей Better Lyrics</string>

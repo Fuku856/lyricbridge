@@ -423,4 +423,44 @@ public class JapaneseSourcesTest {
         Map<String, Object> other = json("{\"song\":\"Sad\",\"artist\":\"Lemon Demon\",\"duration\":200}");
         assertEquals(-1, UnisonProvider.pickScore(other, "Lemon", "米津玄師", 256_000));
     }
+
+    @Test
+    public void petitStatusIsReadAndRefusalsAreRemembered() {
+        String ok = "<?xml version='1.0' encoding='UTF-8' ?><response><status>00000000</status><songs></songs></response>";
+        String bad = "<?xml version='1.0' encoding='UTF-8' ?><response><status>8170f003</status></response>";
+        String none = "<?xml version='1.0' encoding='UTF-8' ?><response><status>8150f001</status></response>";
+        String other = "<response><status> 81990000 </status></response>";
+        assertEquals("00000000", PetitLyricsProvider.status(ok));
+        assertEquals("81990000", PetitLyricsProvider.status(other));
+        assertNull(PetitLyricsProvider.status(null));
+        assertNull(PetitLyricsProvider.status("<response></response>"));
+
+        Net.begin(null);
+        try {
+            assertTrue(PetitLyricsProvider.refused(bad));
+            assertTrue(Net.failed()); // ID を拒否されたら「見つからない」ではなく ERROR
+            assertEquals("8170f003", PetitLyricsProvider.lastError());
+            assertTrue(PetitLyricsProvider.isIdError(PetitLyricsProvider.lastError()));
+        } finally {
+            Net.end();
+        }
+        Net.begin(null);
+        try {
+            assertTrue(PetitLyricsProvider.refused(none));
+            assertTrue(PetitLyricsProvider.isIdError(PetitLyricsProvider.lastError()));
+            assertTrue(PetitLyricsProvider.refused(other));
+            assertFalse(PetitLyricsProvider.isIdError(PetitLyricsProvider.lastError()));
+        } finally {
+            Net.end();
+        }
+        Net.begin(null);
+        try {
+            assertFalse(PetitLyricsProvider.refused(null)); // 通信の失敗は Net が扱う
+            assertFalse(PetitLyricsProvider.refused(ok));
+            assertNull(PetitLyricsProvider.lastError()); // 成功したら表示を戻す
+            assertFalse(Net.failed());
+        } finally {
+            Net.end();
+        }
+    }
 }

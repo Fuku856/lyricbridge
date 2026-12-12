@@ -157,9 +157,15 @@ fun sourceLabel(source: String): String = when (source) {
 @Composable
 fun sourceDesc(source: String): String = when (source) {
     LyricsSource.LOCAL -> stringResource(R.string.source_local_desc)
-    LyricsSource.PETIT -> stringResource(
-        if (PetitLyricsProvider.configured()) R.string.source_petit_desc else R.string.source_petit_missing,
-    )
+    LyricsSource.PETIT -> {
+        val err = PetitLyricsProvider.lastError()
+        when {
+            !PetitLyricsProvider.configured() -> stringResource(R.string.source_petit_missing)
+            err != null && PetitLyricsProvider.isIdError(err) -> stringResource(R.string.source_petit_rejected, err)
+            err != null -> stringResource(R.string.source_petit_error, err)
+            else -> stringResource(R.string.source_petit_desc)
+        }
+    }
     LyricsSource.KUGOU -> stringResource(R.string.source_kugou_desc)
     LyricsSource.LYRICSPLUS -> stringResource(R.string.source_lyricsplus_desc)
     LyricsSource.UNISON -> stringResource(R.string.source_unison_desc)

@@ -88,6 +88,8 @@
     <string name="source_lrclib_desc">有志がつくる公開データベース</string>
     <string name="source_petit_desc">正規の同期歌詞。日本の曲に一番強い</string>
     <string name="source_petit_missing">このビルドには ID が入っていないため使えません（自動で飛ばします）。</string>
+    <string name="source_petit_rejected">プチリリに ID を拒否されました（コード %1$s）。ID が無効になった可能性があります。新しい ID でビルドし直してください。</string>
+    <string name="source_petit_error">プチリリがエラーを返しました（コード %1$s）。正常に答えるようになるまで、ほかのソースで探します。</string>
     <string name="source_kugou_desc">中国の配信サービス。J-POP やアニソンの公式歌詞が多い</string>
     <string name="source_lyricsplus_desc">Apple Music や QQ Music などをまとめて検索（有志のサーバー）</string>
     <string name="source_unison_desc">Better Lyrics の利用者が投稿する歌詞</string>

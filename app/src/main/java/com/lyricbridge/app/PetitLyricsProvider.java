@@ -68,9 +68,58 @@ public final class PetitLyricsProvider implements LyricsProvider {
         this.clientAppId = clientAppId == null ? "" : clientAppId.trim();
     }
 
+    /** 応答の status：成功 */
+    static final String STATUS_OK = "00000000";
+    /** 応答の status：ID が無い・無効（実際の応答で確かめた値） */
+    static final String STATUS_NO_ID = "8150f001";
+    static final String STATUS_BAD_ID = "8170f003";
+    private static final java.util.regex.Pattern STATUS =
+            java.util.regex.Pattern.compile("<status>\\s*([^<\\s]*)\\s*</status>");
+
+    /** 最後に受け取った、成功でない status。成功の応答が来たら null に戻る（設定画面の表示用） */
+    private static volatile String lastError;
+
     /** ビルドに clientAppId が入っているか（設定画面の「未設定」表示用）。 */
     public static boolean configured() {
         return !BuildConfig.PETIT_CLIENT_APP_ID.trim().isEmpty();
+    }
+
+    /** 最後の応答が成功でなければ、その status（例 "8170f003"）。問題が無ければ null */
+    public static String lastError() {
+        return lastError;
+    }
+
+    /** status が「ID が無い・無効」を表すか */
+    public static boolean isIdError(String status) {
+        return STATUS_BAD_ID.equalsIgnoreCase(status) || STATUS_NO_ID.equalsIgnoreCase(status);
+    }
+
+    /** 応答の status。読めなければ null */
+    static String status(String xml) {
+        if (xml == null) {
+            return null;
+        }
+        java.util.regex.Matcher m = STATUS.matcher(xml);
+        return m.find() ? m.group(1) : null;
+    }
+
+    /**
+     * 応答を確かめる。成功でない status（ID の拒否など）なら記録し、この取得を失敗（ERROR）にして true を返す。
+     * 通信できなかった（xml が null）ときは何もしない（Net が失敗を記録済み）。
+     */
+    static boolean refused(String xml) {
+        String st = status(xml);
+        if (st == null) {
+            return false; // 通信の失敗、または status の無い応答（中身で判断する）
+        }
+        if (STATUS_OK.equals(st)) {
+            lastError = null;
+            return false;
+        }
+        lastError = st;
+        Net.fail();
+        Log.w(TAG, "petitlyrics: refused with status " + st + (isIdError(st) ? " (client ID missing or invalid)" : ""));
+        return true;
     }
 
     @Override
@@ -112,7 +161,11 @@ public final class PetitLyricsProvider implements LyricsProvider {
                 break; // 本文の取得に 1 回残す
             }
             budget--;
-            List<Song> songs = parseSongs(searchRaw(q[0], q[1], q[1].isEmpty() ? 10 : 3));
+            String xml = searchRaw(q[0], q[1], q[1].isEmpty() ? 10 : 3);
+            if (refused(xml)) {
+                return null; // ID が拒否されたら、ほかの形で聞いても同じなので止める
+            }
+            List<Song> songs = parseSongs(xml);
             best = pick(songs, t, a, wantMs);
             if (best != null) {
                 break;
@@ -124,7 +177,8 @@ public final class PetitLyricsProvider implements LyricsProvider {
         String lrc = toLrc(best);
         if (lrc == null && best.lyricsId != null && budget > 0) {
             // 検索結果に本文が無い（または別の形式）ときは ID で取り直す
-            List<Song> detail = parseSongs(byIdRaw(best.lyricsId));
+            String xml = byIdRaw(best.lyricsId);
+            List<Song> detail = refused(xml) ? new ArrayList<>() : parseSongs(xml);
             if (!detail.isEmpty()) {
                 lrc = toLrc(detail.get(0));
             }
@@ -182,7 +236,11 @@ public final class PetitLyricsProvider implements LyricsProvider {
         if (clientAppId.isEmpty() || terms[1].isEmpty()) {
             return out;
         }
-        for (Song s : parseSongs(searchRaw(terms[1], terms[0], 10))) {
+        String xml = searchRaw(terms[1], terms[0], 10);
+        if (refused(xml)) {
+            return out; // 空 + 失敗 → 「通信できなかった」と出る
+        }
+        for (Song s : parseSongs(xml)) {
             String synced = toLrc(s);
             String plain = synced == null && s.lyricsType == TYPE_PLAIN ? decode(s.lyricsData) : null;
             out.add(new Candidate(LyricsSource.PETIT, s.title, s.artist, s.album,

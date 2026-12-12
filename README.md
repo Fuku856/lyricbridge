@@ -71,7 +71,7 @@ Things discovered the hard way:
 - Every result is checked against the title, artist and length, so lyrics of a different song are not shown.
 - Found lyrics are cached. A song that no source has is remembered for a few days, and looked up again when you turn on another source.
 
-On 33 popular Japanese songs, KuGou found 33, lrclib 30, LyricsPlus 28 and Unison 5 (PetitLyrics was not measured).
+On 33 popular Japanese songs, KuGou found 33, PetitLyrics 31, lrclib 30, LyricsPlus 28 and Unison 5.
 
 ---
 
@@ -113,6 +113,8 @@ PetitLyrics needs a client ID, which is not in the source code. Without it the a
 - In CI, set the `PETIT_CLIENT_APP_ID` environment variable. The release workflow takes it from the repository secret of the same name.
 
 It may only contain letters, digits, `_`, `.` and `-`; anything else stops the build.
+
+If PetitLyrics rejects the ID (for example because it is no longer valid), the app stops asking it for that song, treats it as an error (so the song is looked up again later), and **Settings → Lyrics sources** shows "PetitLyrics rejected the client ID" with the error code.
 
 ---
 
