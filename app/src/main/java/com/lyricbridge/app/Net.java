@@ -159,27 +159,49 @@ public final class Net {
                 if (code >= 500 || code == 429) {
                     markFailed(); // 相手側の不調。曲が無いとは言えない
                 }
+                // 本文を読み切って閉じれば、エラーの応答のあとも接続を使い回せる
+                drain(c.getErrorStream());
                 return new Reply(code, null);
             }
-            InputStream in = c.getInputStream();
-            if ("gzip".equalsIgnoreCase(c.getContentEncoding())) {
-                in = new GZIPInputStream(in);
-            }
-            ByteArrayOutputStream bos = new ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                bos.write(buf, 0, n);
-            }
-            in.close();
-            return new Reply(code, new String(bos.toByteArray(), StandardCharsets.UTF_8));
+            return new Reply(code, readAll(c, c.getInputStream()));
         } catch (Exception e) {
             markFailed();
-            return NO_REPLY;
-        } finally {
+            // 途中で失敗した接続は使い回さない
             if (c != null) {
                 c.disconnect();
             }
+            return NO_REPLY;
+        }
+        // 成功したときは disconnect しない。応答を最後まで読んで閉じておけば、
+        // 同じサーバーへの次のリクエスト（KuGou は 1 曲で 3〜8 回）で接続を使い回せる
+    }
+
+    private static String readAll(HttpURLConnection c, InputStream raw) throws IOException {
+        if (raw == null) {
+            return "";
+        }
+        try (InputStream in = "gzip".equalsIgnoreCase(c.getContentEncoding()) ? new GZIPInputStream(raw) : raw) {
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) != -1) {
+                bos.write(buf, 0, n);
+            }
+            return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+        }
+    }
+
+    private static void drain(InputStream in) {
+        if (in == null) {
+            return;
+        }
+        try (InputStream s = in) {
+            byte[] buf = new byte[8192];
+            while (s.read(buf) != -1) {
+                // 捨てる
+            }
+        } catch (IOException ignored) {
+            // 読めなければその接続は使い回されないだけ
         }
     }
 }
