@@ -126,7 +126,7 @@ private fun SourcesSection() {
             ) {
                 RowText(
                     label,
-                    stringResource(if (id == LyricsSource.LOCAL) R.string.source_local_desc else R.string.source_lrclib_desc),
+                    sourceDesc(id),
                     Modifier.weight(1f),
                 )
                 // 動かせる向きだけを出す

@@ -75,7 +75,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lyricbridge.app.LyricBridgeState
+import com.lyricbridge.app.LyricsSource
 import com.lyricbridge.app.LyricsStatus
+import com.lyricbridge.app.LyricsStore
 import com.lyricbridge.app.Prefs
 import com.lyricbridge.app.R
 import com.lyricbridge.app.ServiceGuard
@@ -475,6 +477,7 @@ private fun NowPlayingCard(state: ServiceState, offsetMs: Int, onSearch: () -> U
                     )
                 }
             }
+            UnisonCredit(rememberShownRaw(state))
             if (state.lyricsStatus == LyricsStatus.NOT_FOUND) {
                 Text(stringResource(R.string.now_not_found_hint), style = MaterialTheme.typography.bodyMedium)
             }
@@ -502,6 +505,28 @@ private fun NowPlayingCard(state: ServiceState, offsetMs: Int, onSearch: () -> U
 }
 
 private val ActionPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp)
+
+/**
+ * 表示中の歌詞の LRC（保存済みのものだけ）。Unison の歌詞ならクレジットを出すために中身を見る。
+ * 手動で選んだ歌詞も対象にするので、取得元ではなく中身で判断する。
+ */
+@Composable
+private fun rememberShownRaw(state: ServiceState): String? {
+    val ctx = LocalContext.current
+    val raw by produceState<String?>(null, state.trackId, state.source, state.lyricsStatus) {
+        value = if (state.lyricsStatus != LyricsStatus.FOUND || state.trackId.isEmpty() ||
+            state.source == LyricsSource.PLAYER || state.source == LyricsSource.LOCAL
+        ) {
+            null
+        } else {
+            withContext(Dispatchers.IO) {
+                val store = LyricsStore(ctx)
+                (store.readManual(state.trackId) ?: store.readCache(state.trackId))?.raw
+            }
+        }
+    }
+    return raw
+}
 
 @Composable
 private fun ActionLabel(icon: ImageVector, text: String) {

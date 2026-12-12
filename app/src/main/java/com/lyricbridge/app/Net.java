@@ -1,0 +1,163 @@
+package com.lyricbridge.app;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
+import java.util.Map;
+import java.util.zip.GZIPInputStream;
+
+/**
+ * 新しく足した歌詞ソース（プチリリ・KuGou・LyricsPlus・Unison）共通の HTTP。
+ * 失敗したときは null を返し、例外は投げない。
+ *
+ * 「無い」と「通信できず分からない」を {@link Lookup} で区別できるよう、
+ * {@link #begin} から {@link #end} までの間にリクエストが失敗したか（つながらない・5xx・429）を
+ * スレッドごとに覚えておく。取り消し札があれば、取り消し後はリクエストを送らない。
+ */
+public final class Net {
+
+    static final String UA = "LyricBridge/" + BuildConfig.VERSION_NAME + " (Android; +https://github.com/Fuku856/lyricbridge)";
+    private static final int DEFAULT_TIMEOUT_MS = 8000;
+
+    private static final class Call {
+        final FetchToken token;
+        boolean failed;
+
+        Call(FetchToken token) {
+            this.token = token;
+        }
+    }
+
+    private static final ThreadLocal<Call> CALL = new ThreadLocal<>();
+
+    private Net() {
+    }
+
+    /** 1 回の取得・検索の始まり。token は null でよい。 */
+    static void begin(FetchToken token) {
+        CALL.set(new Call(token));
+    }
+
+    static void end() {
+        CALL.remove();
+    }
+
+    /** begin 以降に失敗したリクエストがあったか、取り消されたか。 */
+    static boolean failed() {
+        Call c = CALL.get();
+        return c != null && (c.failed || (c.token != null && c.token.isCancelled()));
+    }
+
+    /** 自動取得の結果。見つからず、途中で通信に失敗していたら ERROR（あとで探し直す）。 */
+    static Lookup lookup(String raw) {
+        if (raw != null && !raw.trim().isEmpty()) {
+            return Lookup.of(raw);
+        }
+        return failed() ? Lookup.ERROR : Lookup.NOT_FOUND;
+    }
+
+    /** 手動検索の結果。1 件も無く、通信に失敗していたら例外にして「通信できなかった」と出す。 */
+    static List<Candidate> results(List<Candidate> list) throws IOException {
+        if (list.isEmpty() && failed()) {
+            throw new IOException("request failed");
+        }
+        return list;
+    }
+
+    private static void markFailed() {
+        Call c = CALL.get();
+        if (c != null) {
+            c.failed = true;
+        }
+    }
+
+    private static boolean cancelled() {
+        Call c = CALL.get();
+        return c != null && c.token != null && c.token.isCancelled();
+    }
+
+    public static String enc(String s) {
+        try {
+            return URLEncoder.encode(s == null ? "" : s, "UTF-8");
+        } catch (Exception e) {
+            return "";
+        }
+    }
+
+    public static String get(String url) {
+        return request(url, null, "application/json", DEFAULT_TIMEOUT_MS);
+    }
+
+    public static String get(String url, int timeoutMs) {
+        return request(url, null, "application/json", timeoutMs);
+    }
+
+    /** application/x-www-form-urlencoded で POST する。 */
+    public static String postForm(String url, Map<String, String> form, String accept, int timeoutMs) {
+        StringBuilder sb = new StringBuilder();
+        for (Map.Entry<String, String> e : form.entrySet()) {
+            if (sb.length() > 0) {
+                sb.append('&');
+            }
+            sb.append(enc(e.getKey())).append('=').append(enc(e.getValue()));
+        }
+        return request(url, sb.toString(), accept, timeoutMs);
+    }
+
+    private static String request(String spec, String formBody, String accept, int timeoutMs) {
+        if (cancelled()) {
+            return null;
+        }
+        HttpURLConnection c = null;
+        try {
+            c = (HttpURLConnection) new URL(spec).openConnection();
+            c.setConnectTimeout(timeoutMs);
+            c.setReadTimeout(timeoutMs);
+            c.setRequestProperty("User-Agent", UA);
+            c.setRequestProperty("Accept", accept);
+            c.setRequestProperty("Accept-Encoding", "gzip");
+            if (formBody != null) {
+                c.setRequestMethod("POST");
+                c.setDoOutput(true);
+                c.setRequestProperty("Content-Type", "application/x-www-form-urlencoded; charset=utf-8");
+                byte[] body = formBody.getBytes(StandardCharsets.UTF_8);
+                c.setFixedLengthStreamingMode(body.length);
+                try (OutputStream os = c.getOutputStream()) {
+                    os.write(body);
+                }
+            }
+            int code = c.getResponseCode();
+            if (code < 200 || code >= 300) {
+                if (code >= 500 || code == 429) {
+                    markFailed(); // 相手側の不調。曲が無いとは言えない
+                }
+                return null;
+            }
+            InputStream in = c.getInputStream();
+            if ("gzip".equalsIgnoreCase(c.getContentEncoding())) {
+                in = new GZIPInputStream(in);
+            }
+            ByteArrayOutputStream bos = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                bos.write(buf, 0, n);
+            }
+            in.close();
+            return new String(bos.toByteArray(), StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            markFailed();
+            return null;
+        } finally {
+            if (c != null) {
+                c.disconnect();
+            }
+        }
+    }
+}

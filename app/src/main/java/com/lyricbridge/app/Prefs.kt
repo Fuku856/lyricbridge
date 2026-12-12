@@ -22,10 +22,19 @@ object Prefs {
 
     const val SOURCE_LOCAL = "local"
     const val SOURCE_LRCLIB = "lrclib"
+    const val SOURCE_PETIT = "petitlyrics"
+    const val SOURCE_KUGOU = "kugou"
+    const val SOURCE_LYRICSPLUS = "lyricsplus"
+    const val SOURCE_UNISON = "unison"
 
-    /** 既定の取得順：手元のファイルを先に見る。 */
+    /**
+     * 既定の取得順：手元のファイル → 日本の曲に強いもの → 公開 DB。
+     * プチリリは clientAppId がビルドに入っていないと飛ばされる。
+     */
     @JvmField
-    val DEFAULT_SOURCE_ORDER: List<String> = listOf(SOURCE_LOCAL, SOURCE_LRCLIB)
+    val DEFAULT_SOURCE_ORDER: List<String> = listOf(
+        SOURCE_LOCAL, SOURCE_PETIT, SOURCE_KUGOU, SOURCE_LYRICSPLUS, SOURCE_UNISON, SOURCE_LRCLIB,
+    )
 
     private fun sp(ctx: Context): SharedPreferences =
         ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
@@ -92,11 +101,23 @@ object Prefs {
     // ---- 歌詞ソース ----
 
     @JvmStatic
-    fun sourceOrder(ctx: Context): List<String> {
-        val saved = sp(ctx).getString(SOURCE_ORDER, null)
-            ?.split(',')?.filter { it in DEFAULT_SOURCE_ORDER }.orEmpty()
-        // 保存後に追加されたソースは末尾に足す
-        return (saved + DEFAULT_SOURCE_ORDER).distinct()
+    fun sourceOrder(ctx: Context): List<String> =
+        mergeOrder(sp(ctx).getString(SOURCE_ORDER, null)?.split(',').orEmpty(), DEFAULT_SOURCE_ORDER)
+
+    /**
+     * 保存済みの並びに、保存後に増えたソースを足す。
+     * 新しいソースは既定の並びで直後にあるソースの前に入れる（lrclib より前に来るように）。
+     */
+    @JvmStatic
+    fun mergeOrder(saved: List<String>, defaults: List<String>): List<String> {
+        val out = saved.filter { it in defaults }.distinct().toMutableList()
+        if (out.isEmpty()) return defaults
+        defaults.forEachIndexed { i, id ->
+            if (id in out) return@forEachIndexed
+            val next = defaults.drop(i + 1).firstOrNull { it in out }
+            if (next == null) out.add(id) else out.add(out.indexOf(next), id)
+        }
+        return out
     }
 
     @JvmStatic

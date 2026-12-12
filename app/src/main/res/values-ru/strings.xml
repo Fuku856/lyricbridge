@@ -5,7 +5,7 @@
     <string name="channel_desc">Строка текста текущего трека</string>
     <string name="notif_searching">Ищу текст…</string>
     <string name="notif_not_found">Текст не найден</string>
-    <string name="notif_error">Не удалось связаться с lrclib.net</string>
+    <string name="notif_error">Не удалось связаться с источниками текстов</string>
     <string name="notif_disabled">Текст для этой песни отключён</string>
     <string name="notif_no_player">Плеер не найден</string>
     <string name="notif_no_track">Нет активного трека</string>
@@ -36,10 +36,10 @@
     <string name="now_empty">Ничего не играет. Включите трек в любом плеере.</string>
     <string name="now_offset">Сдвиг: %1$s</string>
     <string name="now_not_found_hint">Найдите текст вручную или добавьте папку со своими .lrc в настройках.</string>
-    <string name="now_error_hint">Не удалось связаться с lrclib.net. Скоро будет ещё одна попытка.</string>
+    <string name="now_error_hint">Не удалось связаться с источниками текстов. Скоро будет ещё одна попытка.</string>
 
     <string name="how_title">Как это работает</string>
-    <string name="how_body">LyricBridge берёт исполнителя и название, которые плеер сообщает системе, находит синхронизированный текст (ваши .lrc, затем lrclib.net или метаданные самого плеера) и показывает его на экране блокировки ColorOS. Root не нужен.</string>
+    <string name="how_body">LyricBridge берёт исполнителя и название, которые плеер сообщает системе, находит синхронизированный текст (ваши .lrc, затем онлайн-источники вроде PetitLyrics, KuGou и lrclib.net, или метаданные самого плеера) и показывает его на экране блокировки ColorOS. Root не нужен.</string>
 
     <string name="lyrics_idle">Нет плеера</string>
     <string name="lyrics_searching">Поиск</string>
@@ -53,6 +53,10 @@
     <string name="source_local">На устройстве</string>
     <string name="source_manual">Выбран вручную</string>
     <string name="source_cache">Сохранён</string>
+    <string name="source_petit">PetitLyrics</string>
+    <string name="source_kugou">KuGou</string>
+    <string name="source_lyricsplus">LyricsPlus</string>
+    <string name="source_unison">Unison</string>
 
     <!-- Сдвиг -->
     <string name="offset_value">%1$s с</string>
@@ -67,7 +71,7 @@
     <string name="search_no_track">Сначала включите эту песню в плеере.</string>
     <string name="search_track_changed">Трек сменился. Сейчас играет: %1$s</string>
     <string name="search_empty">Ничего не найдено. Попробуйте короче или только название.</string>
-    <string name="search_error">Не удалось связаться с lrclib.net. Проверьте подключение.</string>
+    <string name="search_error">Не удалось связаться с источниками текстов. Проверьте подключение.</string>
     <string name="search_no_preview">(нет текста)</string>
     <string name="search_unsynced_note">В этом тексте нет таймкодов, поэтому его нельзя показать на экране блокировки.</string>
     <string name="search_applied">Текст для песни выбран</string>
@@ -82,6 +86,11 @@
     <string name="sources_desc">Проверяются сверху вниз. Выбранный вручную текст и текст от плеера всегда важнее.</string>
     <string name="source_local_desc">Файлы .lrc в выбранной папке</string>
     <string name="source_lrclib_desc">Открытая база, которую пополняют пользователи</string>
+    <string name="source_petit_desc">Лицензированные синхронизированные тексты, лучше всего для японских песен</string>
+    <string name="source_petit_missing">В этой сборке не настроен (нет client ID), поэтому пропускается.</string>
+    <string name="source_kugou_desc">Китайский музыкальный сервис, много официальных текстов J-pop и аниме</string>
+    <string name="source_lyricsplus_desc">Ищет в Apple Music, QQ Music и других (сервер сообщества)</string>
+    <string name="source_unison_desc">Тексты от пользователей Better Lyrics</string>
     <string name="local_no_folder">Папка не выбрана.</string>
     <string name="local_folder">%1$s · файлов: %2$d</string>
     <string name="local_scanning">%1$s · сканирование…</string>
@@ -111,6 +120,7 @@
     <!-- О приложении -->
     <string name="about_title">О приложении</string>
     <string name="about_data">Тексты</string>
+    <string name="about_based_on">Сравнение песен основано на</string>
     <string name="about_license">Лицензия</string>
 
     <!-- Действия -->

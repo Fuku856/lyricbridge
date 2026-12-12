@@ -13,7 +13,13 @@ final class LrclibProvider implements LyricsProvider {
 
     @Override
     public Lookup fetch(String artist, String title, long durationSec, FetchToken token) {
-        return LyricsApi.fetch(artist, title, durationSec, token);
+        Lookup l = LyricsApi.fetch(artist, title, durationSec, token);
+        if (l.kind != Lookup.Kind.FOUND) {
+            return l;
+        }
+        // 中国系のソースから転載された歌詞は「作词 : 〇〇」の行を含むことがある
+        String lrc = Lrc.stripCredits(l.raw, title, artist);
+        return lrc != null && Lrc.hasTimedText(lrc) ? Lookup.of(lrc) : Lookup.NOT_FOUND;
     }
 
     @Override

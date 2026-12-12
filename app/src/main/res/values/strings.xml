@@ -7,7 +7,7 @@
     <string name="channel_desc">Current line of the playing track</string>
     <string name="notif_searching">Looking for lyrics…</string>
     <string name="notif_not_found">No lyrics found</string>
-    <string name="notif_error">Could not reach lrclib.net</string>
+    <string name="notif_error">Could not reach the lyrics sources</string>
     <string name="notif_disabled">Lyrics turned off for this song</string>
     <string name="notif_no_player">No player found</string>
     <string name="notif_no_track">Nothing is playing</string>
@@ -38,10 +38,10 @@
     <string name="now_empty">Nothing is playing. Start a song in any player.</string>
     <string name="now_offset">Timing: %1$s</string>
     <string name="now_not_found_hint">Search manually, or add a folder of your own .lrc files in Settings.</string>
-    <string name="now_error_hint">Could not reach lrclib.net. It will be tried again in a moment.</string>
+    <string name="now_error_hint">Could not reach the lyrics sources. It will be tried again in a moment.</string>
 
     <string name="how_title">How it works</string>
-    <string name="how_body">LyricBridge reads the title and artist your player reports to the system, finds synced lyrics (your own .lrc files, then lrclib.net, or the player\'s own metadata) and shows them on the ColorOS lockscreen. No root required.</string>
+    <string name="how_body">LyricBridge reads the title and artist your player reports to the system, finds synced lyrics (your own .lrc files, then online sources such as PetitLyrics, KuGou and lrclib.net, or the player\'s own metadata) and shows them on the ColorOS lockscreen. No root required.</string>
 
     <string name="lyrics_idle">No player</string>
     <string name="lyrics_searching">Searching</string>
@@ -55,6 +55,10 @@
     <string name="source_local">On this device</string>
     <string name="source_manual">Chosen by you</string>
     <string name="source_cache">Saved</string>
+    <string name="source_petit">PetitLyrics</string>
+    <string name="source_kugou">KuGou</string>
+    <string name="source_lyricsplus">LyricsPlus</string>
+    <string name="source_unison">Unison</string>
 
     <!-- Timing -->
     <string name="offset_value">%1$s s</string>
@@ -69,7 +73,7 @@
     <string name="search_no_track">Start the song in your player first to use lyrics for it.</string>
     <string name="search_track_changed">The song changed. Now playing: %1$s</string>
     <string name="search_empty">Nothing found. Try a shorter query, or the title only.</string>
-    <string name="search_error">Could not reach lrclib.net. Check your connection.</string>
+    <string name="search_error">Could not reach the lyrics sources. Check your connection.</string>
     <string name="search_no_preview">(no text)</string>
     <string name="search_unsynced_note">These lyrics have no timestamps, so they cannot be shown on the lockscreen.</string>
     <string name="search_applied">Lyrics set for this song</string>
@@ -84,6 +88,11 @@
     <string name="sources_desc">Checked from top to bottom. Lyrics you chose by hand and lyrics sent by the player always come first.</string>
     <string name="source_local_desc">.lrc files in a folder you choose</string>
     <string name="source_lrclib_desc">Open, community-made database</string>
+    <string name="source_petit_desc">Licensed synced lyrics, best for Japanese songs</string>
+    <string name="source_petit_missing">Not available in this build (no client ID), so it is skipped.</string>
+    <string name="source_kugou_desc">Chinese music service with many official J-pop and anime lyrics</string>
+    <string name="source_lyricsplus_desc">Searches Apple Music, QQ Music and more (community-run server)</string>
+    <string name="source_unison_desc">Lyrics submitted by Better Lyrics users</string>
     <string name="local_no_folder">No folder chosen.</string>
     <string name="local_folder">%1$s · files: %2$d</string>
     <string name="local_scanning">%1$s · scanning…</string>
@@ -113,6 +122,10 @@
     <!-- About -->
     <string name="about_title">About</string>
     <string name="about_data">Lyrics data</string>
+    <string name="about_based_on">Song matching based on</string>
+    <!-- Unison のライセンスが求める表記。訳さない -->
+    <string name="unison_credit" translatable="false">Lyrics from Unison</string>
+    <string name="unison_credit_by" translatable="false">submitted by %1$s</string>
     <string name="about_license">License</string>
 
     <!-- Actions -->

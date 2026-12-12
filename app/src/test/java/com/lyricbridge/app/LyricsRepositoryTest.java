@@ -129,6 +129,29 @@ public class LyricsRepositoryTest {
     }
 
     @Test
+    public void laterSourceIsAskedWhenEarlierHasNothing() {
+        Fake kugou = new Fake(LyricsSource.KUGOU);
+        lrclib.raw = "[00:01.00]net";
+        assertEquals(LyricsSource.LRCLIB, resolve(local, kugou, lrclib).source);
+        assertEquals(1, kugou.calls);
+        assertFalse(store.hasMiss(ID));
+    }
+
+    @Test
+    public void missIsRememberedOnlyWhenEverySourceAnswered() {
+        Fake kugou = new Fake(LyricsSource.KUGOU);
+        lrclib.offline = true;
+        assertTrue(resolve(kugou, lrclib).failed);
+        assertFalse(store.hasMiss(ID));
+        lrclib.offline = false;
+        assertNull(resolve(kugou, lrclib).raw);
+        assertTrue(store.hasMiss(ID));
+        resolve(kugou, lrclib);
+        assertEquals(2, kugou.calls);
+        assertEquals(2, lrclib.calls);
+    }
+
+    @Test
     public void oldMissExpires() {
         store.markMiss(ID);
         assertTrue(store.hasMiss(ID));

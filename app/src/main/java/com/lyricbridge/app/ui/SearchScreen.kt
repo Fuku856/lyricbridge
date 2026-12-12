@@ -345,6 +345,7 @@ private fun CandidateCard(
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(vertical = 4.dp),
                 )
+                UnisonCredit(c.syncedLyrics)
                 if (!c.isSynced) {
                     Text(stringResource(R.string.search_unsynced_note), style = MaterialTheme.typography.bodySmall)
                 } else if (!canUse) {

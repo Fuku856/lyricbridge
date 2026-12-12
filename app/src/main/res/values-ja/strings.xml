@@ -39,7 +39,7 @@
     <string name="now_error_hint">歌詞サーバーに接続できませんでした。しばらくすると自動で探し直します。</string>
 
     <string name="how_title">しくみ</string>
-    <string name="how_body">プレイヤーがシステムに伝える曲名とアーティスト名から同期歌詞を探し（端末内の .lrc → lrclib.net、またはプレイヤー自身のメタデータ）、ColorOS のロック画面に表示します。root は不要です。</string>
+    <string name="how_body">プレイヤーがシステムに伝える曲名とアーティスト名から同期歌詞を探し（端末内の .lrc → プチリリ・KuGou・lrclib.net などのオンラインソース、またはプレイヤー自身のメタデータ）、ColorOS のロック画面に表示します。root は不要です。</string>
 
     <string name="lyrics_idle">プレイヤーなし</string>
     <string name="lyrics_searching">検索中</string>
@@ -53,6 +53,10 @@
     <string name="source_local">端末内</string>
     <string name="source_manual">手動で選択</string>
     <string name="source_cache">保存済み</string>
+    <string name="source_petit">プチリリ</string>
+    <string name="source_kugou">KuGou</string>
+    <string name="source_lyricsplus">LyricsPlus</string>
+    <string name="source_unison">Unison</string>
 
     <!-- タイミング -->
     <string name="offset_value">%1$s 秒</string>
@@ -82,6 +86,11 @@
     <string name="sources_desc">上から順に探します。手動で選んだ歌詞とプレイヤーが渡す歌詞は常に優先されます。</string>
     <string name="source_local_desc">指定したフォルダの .lrc ファイル</string>
     <string name="source_lrclib_desc">有志がつくる公開データベース</string>
+    <string name="source_petit_desc">正規の同期歌詞。日本の曲に一番強い</string>
+    <string name="source_petit_missing">このビルドには ID が入っていないため使えません（自動で飛ばします）。</string>
+    <string name="source_kugou_desc">中国の配信サービス。J-POP やアニソンの公式歌詞が多い</string>
+    <string name="source_lyricsplus_desc">Apple Music や QQ Music などをまとめて検索（有志のサーバー）</string>
+    <string name="source_unison_desc">Better Lyrics の利用者が投稿する歌詞</string>
     <string name="local_no_folder">フォルダが選ばれていません。</string>
     <string name="local_folder">%1$s · %2$d ファイル</string>
     <string name="local_scanning">%1$s · 読み込み中…</string>
@@ -111,6 +120,7 @@
     <!-- 情報 -->
     <string name="about_title">このアプリについて</string>
     <string name="about_data">歌詞データ</string>
+    <string name="about_based_on">曲の照合の参考</string>
     <string name="about_license">ライセンス</string>
 
     <!-- 操作 -->

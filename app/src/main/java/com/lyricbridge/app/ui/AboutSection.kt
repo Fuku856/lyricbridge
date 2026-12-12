@@ -26,6 +26,11 @@ import com.lyricbridge.app.R
 private const val FORK_REPO = "Fuku856/lyricbridge"
 private const val LICENSE_URL = "https://www.gnu.org/licenses/gpl-3.0.html"
 private const val LRCLIB_URL = "https://lrclib.net"
+private const val PETIT_URL = "https://petitlyrics.com"
+private const val KUGOU_URL = "https://www.kugou.com"
+private const val LYRICSPLUS_URL = "https://github.com/ibratabian17/lyricsplus"
+private const val UNISON_URL = "https://unison.betterlyrics.org"
+private const val MUSICBEATSP_URL = "https://github.com/Kdroidwin/MusicBeatSP"
 
 /** 設定のいちばん下に置く、バージョンとクレジット。 */
 @Composable
@@ -39,7 +44,20 @@ fun AboutSection() {
         GroupDivider()
         LinkRow(painterResource(R.drawable.ic_github), "GitHub", FORK_REPO, "https://github.com/$FORK_REPO")
         GroupDivider()
-        LinkRow(rememberVectorPainter(Icons.Outlined.Lyrics), stringResource(R.string.about_data), "lrclib.net", LRCLIB_URL)
+        // 歌詞の取得元（設定の既定の順）
+        val data = stringResource(R.string.about_data)
+        val lyrics = rememberVectorPainter(Icons.Outlined.Lyrics)
+        for ((name, url) in listOf(
+            stringResource(R.string.source_petit) to PETIT_URL,
+            stringResource(R.string.source_kugou) to KUGOU_URL,
+            stringResource(R.string.source_lyricsplus) to LYRICSPLUS_URL,
+            stringResource(R.string.source_unison) to UNISON_URL,
+            stringResource(R.string.source_lrclib) to LRCLIB_URL,
+        )) {
+            LinkRow(lyrics, name, data, url)
+            GroupDivider()
+        }
+        LinkRow(lyrics, stringResource(R.string.about_based_on), "MusicBeatSP (GPLv3)", MUSICBEATSP_URL)
         GroupDivider()
         LinkRow(rememberVectorPainter(Icons.Outlined.Balance), stringResource(R.string.about_license), "GNU GPL v3.0", LICENSE_URL)
     }

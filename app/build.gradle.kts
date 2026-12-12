@@ -1,7 +1,19 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.compose)
 }
+
+// プチリリの clientAppId はソースに置かない。
+// ローカルは local.properties の petit.clientAppId、CI は環境変数 PETIT_CLIENT_APP_ID（gh secret）から。
+// どちらも無ければ空になり、アプリはプチリリを使わない。
+val localProps = Properties().apply {
+    val f = rootProject.file("local.properties")
+    if (f.isFile) f.inputStream().use { load(it) }
+}
+val petitClientAppId: String =
+    (System.getenv("PETIT_CLIENT_APP_ID") ?: localProps.getProperty("petit.clientAppId") ?: "").trim()
 
 android {
     namespace = "com.lyricbridge.app"
@@ -17,6 +29,8 @@ android {
         // Release builds get these from CI (see .github/workflows/release.yml)
         versionCode = (System.getenv("VERSION_CODE") ?: "6").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "0.6.0-fork"
+
+        buildConfigField("String", "PETIT_CLIENT_APP_ID", "\"" + petitClientAppId.replace("\"", "") + "\"")
     }
 
     signingConfigs {

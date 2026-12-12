@@ -5,11 +5,16 @@ import android.util.Log;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.Callable;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 /**
  * 歌詞の取得順をまとめる。
  *
- * 手動指定 → 有効なソースを設定の順に。自動キャッシュは lrclib の順番が来たときに使うので、
+ * 手動指定 → 有効なソースを設定の順に。自動キャッシュは最初のネットワークのソースの順番が来たときに使うので、
  * あとから .lrc フォルダを足したり順番を変えたりしても、すぐ反映される。
  * プレイヤーがメタデータで渡す歌詞は MediaListener が先に見る（同期で取れるため）。
  */
@@ -92,6 +97,18 @@ public final class LyricsRepository {
         if (LyricsSource.LOCAL.equals(id)) {
             return Prefs.localTreeUri(ctx) == null ? null : new LocalLrcProvider(ctx);
         }
+        if (LyricsSource.PETIT.equals(id)) {
+            return PetitLyricsProvider.configured() ? new PetitLyricsProvider() : null;
+        }
+        if (LyricsSource.KUGOU.equals(id)) {
+            return new KugouProvider();
+        }
+        if (LyricsSource.LYRICSPLUS.equals(id)) {
+            return new LyricsPlusProvider();
+        }
+        if (LyricsSource.UNISON.equals(id)) {
+            return new UnisonProvider();
+        }
         return null;
     }
 
@@ -112,6 +129,9 @@ public final class LyricsRepository {
             return Result.found(cached.raw, cached.source);
         }
         boolean failed = false;
+        boolean asked = false;
+        // 「無い」の記録は曲ごと。どのソースにも無かったときだけ付け、付いていればネットワークは見ない
+        boolean miss = store.hasMiss(id);
         for (LyricsProvider p : providers) {
             try {
                 if (LyricsSource.LOCAL.equals(p.id())) {
@@ -125,21 +145,22 @@ public final class LyricsRepository {
                 if (cached != null && !LyricsSource.LOCAL.equals(cached.source)) {
                     return Result.found(cached.raw, cached.source);
                 }
-                if (durSec > MAX_TRACK_SEC || store.hasMiss(id)) {
+                if (durSec > MAX_TRACK_SEC || miss) {
                     continue;
                 }
-                token.pause(NETWORK_DELAY_MS);
+                if (!asked) {
+                    token.pause(NETWORK_DELAY_MS);
+                }
                 if (token.isCancelled()) {
                     return Result.FAILED;
                 }
+                asked = true;
                 Lookup l = p.fetch(artist, title, durSec, token);
                 if (l.kind == Lookup.Kind.FOUND) {
                     store.writeCache(id, l.raw, p.id());
                     return Result.found(l.raw, p.id());
                 }
-                if (l.kind == Lookup.Kind.NOT_FOUND) {
-                    store.markMiss(id);
-                } else {
+                if (l.kind == Lookup.Kind.ERROR) {
                     failed = true;
                 }
             } catch (Throwable t) {
@@ -147,20 +168,41 @@ public final class LyricsRepository {
                 failed = true;
             }
         }
+        if (asked && !failed && !token.isCancelled()) {
+            store.markMiss(id);
+        }
         return failed ? Result.FAILED : Result.NOT_FOUND;
     }
 
-    /** 有効な全ソースをまとめて検索する。 */
+    /** 手動検索で 1 つのソースを待つ上限 */
+    private static final long SEARCH_TIMEOUT_SEC = 20;
+
+    /** 有効な全ソースを同時に検索する。結果はソースの順に並ぶ。 */
     public SearchResult search(String query) {
+        List<LyricsProvider> ps = providers();
         List<Candidate> out = new ArrayList<>();
         boolean failed = false;
-        for (LyricsProvider p : providers()) {
-            try {
-                out.addAll(p.search(query));
-            } catch (Throwable t) {
-                Log.w(TAG, "search " + p.id() + " failed", t);
-                failed = true;
+        if (ps.isEmpty()) {
+            return new SearchResult(out, false);
+        }
+        ExecutorService pool = Executors.newFixedThreadPool(ps.size());
+        try {
+            List<Future<List<Candidate>>> futures = new ArrayList<>();
+            for (LyricsProvider p : ps) {
+                Callable<List<Candidate>> task = () -> p.search(query);
+                futures.add(pool.submit(task));
             }
+            for (int k = 0; k < ps.size(); k++) {
+                try {
+                    out.addAll(futures.get(k).get(SEARCH_TIMEOUT_SEC, TimeUnit.SECONDS));
+                } catch (Throwable t) {
+                    futures.get(k).cancel(true);
+                    Log.w(TAG, "search " + ps.get(k).id() + " failed", t);
+                    failed = true;
+                }
+            }
+        } finally {
+            pool.shutdownNow();
         }
         return new SearchResult(out, failed);
     }
