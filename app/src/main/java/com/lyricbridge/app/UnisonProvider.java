@@ -86,6 +86,9 @@ public final class UnisonProvider implements LyricsProvider {
         int best = -1;
         for (Object o : Json.arr(root, "data")) {
             Map<String, Object> item = Json.obj(o);
+            if ("plain".equalsIgnoreCase(Json.str(item, "syncType"))) {
+                continue; // 同期の無い登録はロック画面に出せない
+            }
             int sc = pickScore(item, title, artist, wantMs);
             if (sc > best && Json.str(item, "id") != null) {
                 best = sc;

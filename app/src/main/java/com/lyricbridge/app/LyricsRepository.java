@@ -142,6 +142,7 @@ public final class LyricsRepository {
         boolean networkAllowed = !cacheUsable && durSec <= MAX_TRACK_SEC && !miss;
         // ネットワークのソースには同時に問い合わせ、結果は設定の順に見る
         Map<LyricsProvider, Pending> pending = null;
+        long deadline = 0;
         try {
             for (LyricsProvider p : providers) {
                 try {
@@ -165,9 +166,10 @@ public final class LyricsRepository {
                             return Result.FAILED;
                         }
                         pending = startAll(providers, artist, title, durSec, token);
+                        deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(FETCH_TIMEOUT_SEC);
                         asked = true;
                     }
-                    Lookup l = pending.get(p).await(p.id());
+                    Lookup l = pending.get(p).await(p.id(), deadline);
                     if (token.isCancelled()) {
                         return Result.FAILED;
                     }
@@ -207,9 +209,9 @@ public final class LyricsRepository {
             this.future = future;
         }
 
-        Lookup await(String id) {
+        Lookup await(String id, long deadline) {
             try {
-                return future.get(FETCH_TIMEOUT_SEC, TimeUnit.SECONDS);
+                return future.get(Math.max(0L, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
                 return Lookup.ERROR;
@@ -221,8 +223,12 @@ public final class LyricsRepository {
         }
     }
 
-    /** 1 つのソースを待つ上限。各ソースは自分のタイムアウトとリクエスト数の上限を持つので、念のため */
-    private static final long FETCH_TIMEOUT_SEC = 60;
+    /**
+     * 自動取得を待つ上限（全ソース同時に走るので、全体で 1 回分）。各ソースは自分のタイムアウトと
+     * リクエスト数の上限を持つので念のため。いちばん長くかかりうる KuGou（8 回 ×（接続 6 秒 + 読み込み 6 秒）
+     * = 96 秒）より長くして、遅いだけのソースを「通信できない」にしない
+     */
+    private static final long FETCH_TIMEOUT_SEC = 100;
 
     private static final ExecutorService FETCH_POOL = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "LyricBridge-fetch");

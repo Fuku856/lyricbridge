@@ -36,6 +36,8 @@ public class LyricsRepositoryTest {
         String raw;
         boolean offline;
         long delayMs;
+        /** 指定すると、ほかのソースと同時に走っていなければ ERROR を返す */
+        java.util.concurrent.CountDownLatch meet;
         volatile int calls;
 
         Fake(String id) {
@@ -50,6 +52,16 @@ public class LyricsRepositoryTest {
         @Override
         public Lookup fetch(String artist, String title, long durationSec, FetchToken token) {
             calls++;
+            if (meet != null) {
+                meet.countDown();
+                try {
+                    if (!meet.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                        return Lookup.ERROR;
+                    }
+                } catch (InterruptedException e) {
+                    return Lookup.ERROR;
+                }
+            }
             if (delayMs > 0) {
                 try {
                     Thread.sleep(delayMs);
@@ -243,13 +255,13 @@ public class LyricsRepositoryTest {
     @Test
     public void networkSourcesAreAskedAtTheSameTime() {
         Fake kugou = new Fake(LyricsSource.KUGOU);
-        kugou.delayMs = 400;
-        lrclib.delayMs = 400;
-        long t0 = System.nanoTime();
-        assertNull(resolve(local, kugou, lrclib).raw);
-        long ms = (System.nanoTime() - t0) / 1_000_000L;
-        // 1 つずつなら 500 (待ち) + 400 + 400 ms かかる
-        assertTrue("took " + ms + " ms", ms < LyricsRepository.NETWORK_DELAY_MS + 700);
+        // 2 つが同時に走っていないと、先に呼ばれた方は相手を待ちきれずに ERROR を返す
+        java.util.concurrent.CountDownLatch meet = new java.util.concurrent.CountDownLatch(2);
+        kugou.meet = meet;
+        lrclib.meet = meet;
+        LyricsRepository.Result r = resolve(local, kugou, lrclib);
+        assertNull(r.raw);
+        assertFalse(r.failed);
         assertEquals(1, kugou.calls);
         assertEquals(1, lrclib.calls);
         assertTrue(store.hasMiss(ID));

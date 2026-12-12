@@ -152,6 +152,9 @@ public final class KugouProvider implements LyricsProvider {
                 continue;
             }
             String lrc = download(budget, lyrics.get(0), song.title, song.artist);
+            if (lrc == null) {
+                continue; // 取れなかった（中身の無いカードは並べない）
+            }
             out.add(new Candidate(LyricsSource.KUGOU, song.title, song.artist, "",
                     song.durationMs > 0 ? Math.round(song.durationMs / 1000.0) : 0L, lrc, null));
         }
@@ -173,6 +176,9 @@ public final class KugouProvider implements LyricsProvider {
         for (int k = 0; k < hits.size() && k < MAX_SEARCH_RESULTS; k++) {
             Hit h = hits.get(k);
             String lrc = download(budget, h, h.title, h.artist);
+            if (lrc == null) {
+                continue;
+            }
             out.add(new Candidate(LyricsSource.KUGOU, h.title, h.artist, "",
                     h.durationMs > 0 ? Math.round(h.durationMs / 1000.0) : 0L, lrc, null));
         }

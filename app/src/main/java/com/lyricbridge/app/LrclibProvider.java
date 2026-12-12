@@ -40,12 +40,27 @@ final class LrclibProvider implements LyricsProvider {
         if (track == null || track.title.isEmpty()) {
             return search(query);
         }
-        List<Candidate> out = new ArrayList<>(LyricsApi.searchFields(track.title, track.artist));
+        List<Candidate> out = new ArrayList<>();
+        IOException fieldsError = null;
+        try {
+            out.addAll(LyricsApi.searchFields(track.title, track.artist));
+        } catch (IOException e) {
+            fieldsError = e; // 自由検索の結果だけでも出す
+        }
         Set<String> seen = new HashSet<>();
         for (Candidate c : out) {
             seen.add(key(c));
         }
-        for (Candidate c : search(query)) {
+        List<Candidate> free;
+        try {
+            free = search(query);
+        } catch (IOException e) {
+            if (fieldsError != null) {
+                throw e; // どちらも通信できなかった
+            }
+            return out;
+        }
+        for (Candidate c : free) {
             if (seen.add(key(c))) {
                 out.add(c);
             }
