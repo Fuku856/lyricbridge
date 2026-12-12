@@ -35,7 +35,10 @@ public class LyricsRepositoryTest {
         final String id;
         String raw;
         boolean offline;
-        int calls;
+        long delayMs;
+        /** 指定すると、ほかのソースと同時に走っていなければ ERROR を返す */
+        java.util.concurrent.CountDownLatch meet;
+        volatile int calls;
 
         Fake(String id) {
             this.id = id;
@@ -49,6 +52,23 @@ public class LyricsRepositoryTest {
         @Override
         public Lookup fetch(String artist, String title, long durationSec, FetchToken token) {
             calls++;
+            if (meet != null) {
+                meet.countDown();
+                try {
+                    if (!meet.await(5, java.util.concurrent.TimeUnit.SECONDS)) {
+                        return Lookup.ERROR;
+                    }
+                } catch (InterruptedException e) {
+                    return Lookup.ERROR;
+                }
+            }
+            if (delayMs > 0) {
+                try {
+                    Thread.sleep(delayMs);
+                } catch (InterruptedException e) {
+                    return Lookup.ERROR;
+                }
+            }
             return offline ? Lookup.ERROR : Lookup.of(raw);
         }
 
@@ -129,6 +149,29 @@ public class LyricsRepositoryTest {
     }
 
     @Test
+    public void laterSourceIsAskedWhenEarlierHasNothing() {
+        Fake kugou = new Fake(LyricsSource.KUGOU);
+        lrclib.raw = "[00:01.00]net";
+        assertEquals(LyricsSource.LRCLIB, resolve(local, kugou, lrclib).source);
+        assertEquals(1, kugou.calls);
+        assertFalse(store.hasMiss(ID));
+    }
+
+    @Test
+    public void missIsRememberedOnlyWhenEverySourceAnswered() {
+        Fake kugou = new Fake(LyricsSource.KUGOU);
+        lrclib.offline = true;
+        assertTrue(resolve(kugou, lrclib).failed);
+        assertFalse(store.hasMiss(ID));
+        lrclib.offline = false;
+        assertNull(resolve(kugou, lrclib).raw);
+        assertTrue(store.hasMiss(ID));
+        resolve(kugou, lrclib);
+        assertEquals(2, kugou.calls);
+        assertEquals(2, lrclib.calls);
+    }
+
+    @Test
     public void oldMissExpires() {
         store.markMiss(ID);
         assertTrue(store.hasMiss(ID));
@@ -170,5 +213,57 @@ public class LyricsRepositoryTest {
         store.writeCache(ID, "[00:01.00]two", LyricsSource.LRCLIB);
         assertEquals("[00:01.00]two", store.readCache(ID).raw);
         assertEquals(2, new java.io.File(tmp.getRoot(), "lyrics").list().length);
+    }
+
+    @Test
+    public void missIsCheckedAgainWhenSourcesChange() {
+        Fake kugou = new Fake(LyricsSource.KUGOU);
+        assertNull(resolve(local, lrclib).raw);
+        assertNull(resolve(local, lrclib).raw);
+        assertEquals(1, lrclib.calls);
+        // 新しいソースを有効にしたら、記録が残っていても探し直す
+        kugou.raw = "[00:01.00]kugou";
+        assertEquals("[00:01.00]kugou", resolve(local, kugou, lrclib).raw);
+        assertEquals(1, kugou.calls);
+    }
+
+    @Test
+    public void missKeyIgnoresOrderAndLocalFiles() {
+        Fake kugou = new Fake(LyricsSource.KUGOU);
+        assertEquals(LyricsRepository.missKey(Arrays.<LyricsProvider>asList(local, kugou, lrclib)),
+                LyricsRepository.missKey(Arrays.<LyricsProvider>asList(lrclib, kugou)));
+    }
+
+    @Test
+    public void cacheFromDisabledSourceIsNotUsed() {
+        store.writeCache(ID, "[00:01.00]kugou", LyricsSource.KUGOU);
+        lrclib.raw = "[00:01.00]net";
+        // KuGou を無効にした（一覧に無い）ので、保存済みの KuGou の歌詞は使わず探し直す
+        assertEquals("[00:01.00]net", resolve(local, lrclib).raw);
+        assertEquals(LyricsSource.LRCLIB, store.readCache(ID).source);
+    }
+
+    @Test
+    public void higherSourceWinsEvenWhenSlower() {
+        Fake kugou = new Fake(LyricsSource.KUGOU);
+        kugou.raw = "[00:01.00]kugou";
+        kugou.delayMs = 300;
+        lrclib.raw = "[00:01.00]net";
+        assertEquals(LyricsSource.KUGOU, resolve(local, kugou, lrclib).source);
+    }
+
+    @Test
+    public void networkSourcesAreAskedAtTheSameTime() {
+        Fake kugou = new Fake(LyricsSource.KUGOU);
+        // 2 つが同時に走っていないと、先に呼ばれた方は相手を待ちきれずに ERROR を返す
+        java.util.concurrent.CountDownLatch meet = new java.util.concurrent.CountDownLatch(2);
+        kugou.meet = meet;
+        lrclib.meet = meet;
+        LyricsRepository.Result r = resolve(local, kugou, lrclib);
+        assertNull(r.raw);
+        assertFalse(r.failed);
+        assertEquals(1, kugou.calls);
+        assertEquals(1, lrclib.calls);
+        assertTrue(store.hasMiss(ID));
     }
 }

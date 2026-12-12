@@ -125,6 +125,154 @@ public final class Lrc {
         return Long.parseLong(min) * 60000L + Long.parseLong(sec) * 1000L + ms;
     }
 
+    /** (時刻, 行) の並びから LRC を作る。時刻順に並べ直す。行が無ければ null。 */
+    public static String build(List<Line> lines) {
+        if (lines == null || lines.isEmpty()) {
+            return null;
+        }
+        List<Line> sorted = new ArrayList<>(lines);
+        sorted.sort(Comparator.comparingLong(a -> a.timeMs));
+        StringBuilder sb = new StringBuilder();
+        for (Line l : sorted) {
+            sb.append(format(Math.max(0L, l.timeMs))).append(l.text).append('\n');
+        }
+        return sb.toString();
+    }
+
+    /** ヘッダタグ（[by:名前] など）の値。無ければ null。 */
+    public static String tag(String raw, String key) {
+        if (raw == null) {
+            return null;
+        }
+        Matcher m = Pattern.compile("^\\[" + Pattern.quote(key) + ":([^\\]]*)\\]\\s*$", Pattern.MULTILINE).matcher(raw);
+        return m.find() ? m.group(1).trim() : null;
+    }
+
+    // 「作詞：〇〇」「Composer: 〇〇」のようなクレジット行。本文のコロンを消さないよう、ラベルは決め打ち
+    private static final String CREDIT_LABEL = "(?:作词|作詞|作曲|编曲|編曲|词|詞|曲|填词|原唱|演唱|歌手|唄|"
+            + "制作人|製作人|制作|製作|监制|監製|出品|发行|發行|出品人|统筹|策划|"
+            + "混音|混缩|母带|母帶|录音|錄音|和声|和聲|合声|吉他|贝斯|貝斯|鼓|键盘|鍵盤|钢琴|鋼琴|弦乐|弦樂|"
+            + "OP|SP|ISRC|"
+            // 英語は "Strings Arrange" "Recording Engineer" のように前に 2 語まで付く
+            + "(?:[a-z]+[ .]){0,2}(?:lyrics?|lyricist|words|music|composer|composed by|composition|"
+            + "arranger|arrange|arranged by|arrangement|producer|produced by|director|directed by|"
+            + "vocals?|mix(?:ing|ed by)?|master(?:ing|ed by)?|recording|recorded by|engineer|programming|"
+            + "guitars?|bass|drums|piano|keyboards?|strings|chorus|conductor|performed by))";
+    private static final Pattern CREDIT = Pattern.compile(
+            "^" + CREDIT_LABEL + "(?:\\s*[/&、,，]\\s*" + CREDIT_LABEL + ")*\\s*[:：]\\s*\\S.*$",
+            Pattern.CASE_INSENSITIVE);
+    private static final int CREDIT_HEAD = 12;
+    private static final int CREDIT_TAIL = 5;
+    private static final long FLASH_MS = 400;
+
+    /**
+     * 中国系のソース（KuGou / QQ）は、本文の前後に「曲名 - アーティスト」の見出しや
+     * 「作词：〇〇」のクレジットを時刻付きで入れてくる。ロック画面に出ると邪魔なので消す。
+     * 先頭 12 行と末尾 5 行だけを見る（本文中のコロンは消さない）。
+     */
+    public static String stripCredits(String raw, String title, String artist) {
+        if (raw == null) {
+            return null;
+        }
+        String[] rows = raw.replace("\r\n", "\n").split("\n", -1);
+        // 時刻付きで本文のある行の位置
+        List<Integer> timed = new ArrayList<>();
+        for (int k = 0; k < rows.length; k++) {
+            if (!textOf(rows[k]).isEmpty() && TIME.matcher(rows[k]).lookingAt()) {
+                timed.add(k);
+            }
+        }
+        boolean[] drop = new boolean[rows.length];
+        String wantTitle = Match.norm(Match.stripBrackets(title));
+        for (int n = 0; n < timed.size(); n++) {
+            boolean head = n < CREDIT_HEAD;
+            boolean tail = n >= timed.size() - CREDIT_TAIL;
+            if (!head && !tail) {
+                continue;
+            }
+            String text = textOf(rows[timed.get(n)]);
+            if (CREDIT.matcher(text).matches()) {
+                drop[timed.get(n)] = true;
+            } else if (n < 3 && isTitleHeader(text, wantTitle, artist)) {
+                drop[timed.get(n)] = true;
+            }
+        }
+        // 先頭の数行で、次の行まで 0.4 秒もないものはクレジットの切れ端（読めないので消す）
+        List<Integer> kept = new ArrayList<>();
+        for (int k : timed) {
+            if (!drop[k]) {
+                kept.add(k);
+            }
+        }
+        for (int n = 0; n < kept.size() - 1 && n < 3; n++) {
+            long gap = timeOf(rows[kept.get(n + 1)]) - timeOf(rows[kept.get(n)]);
+            // 同じ時刻（原文と訳を並べた LRC）は切れ端ではない
+            if (gap > 0 && gap < FLASH_MS) {
+                drop[kept.get(n)] = true;
+            }
+        }
+        StringBuilder sb = new StringBuilder(raw.length());
+        for (int k = 0; k < rows.length; k++) {
+            if (drop[k]) {
+                continue;
+            }
+            if (sb.length() > 0) {
+                sb.append('\n');
+            }
+            sb.append(rows[k]);
+        }
+        return sb.toString();
+    }
+
+    /** "イチジク煙 - ずっと真夜中でいいのに。 (訳)" のような見出し行か。 */
+    private static boolean isTitleHeader(String text, String wantTitle, String artist) {
+        if (wantTitle.isEmpty()) {
+            return false;
+        }
+        // "曲名 - アーティスト" / "アーティスト - 曲名"。アーティストの表記は中国語のこともあるので問わない
+        for (String dash : new String[]{" - ", " – ", " — "}) {
+            int at = text.indexOf(dash);
+            if (at > 0) {
+                String left = Match.norm(Match.stripBrackets(text.substring(0, at)));
+                String right = Match.norm(Match.stripBrackets(text.substring(at + dash.length())));
+                if (left.equals(wantTitle) || right.equals(wantTitle)) {
+                    return true;
+                }
+            }
+        }
+        if (!text.contains("-")) {
+            return false;
+        }
+        String t = Match.norm(Match.stripBrackets(text));
+        if (!t.contains(wantTitle)) {
+            return false;
+        }
+        String a = Match.norm(Match.primaryArtist(artist));
+        return a.isEmpty() || t.contains(a);
+    }
+
+    private static long timeOf(String row) {
+        Matcher m = TIME.matcher(row);
+        return m.lookingAt() ? toMs(m.group(1), m.group(2), m.group(3)) : -1;
+    }
+
+    private static String textOf(String row) {
+        Matcher m = TIME.matcher(row);
+        int tail = 0;
+        while (m.find()) {
+            if (m.start() != tail) {
+                break;
+            }
+            tail = m.end();
+        }
+        return tail == 0 ? "" : row.substring(tail).trim();
+    }
+
+    /** 時刻付きの本文が 1 行でもあるか。 */
+    public static boolean hasTimedText(String raw) {
+        return !parse(raw).isEmpty();
+    }
+
     /** [mm:ss.xx] — тот же вид, что у lrclib. */
     static String format(long ms) {
         long min = ms / 60000L;

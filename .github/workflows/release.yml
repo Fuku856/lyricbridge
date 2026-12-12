@@ -182,6 +182,8 @@ jobs:
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
           VERSION_NAME: ${{ steps.ver.outputs.name }}
           VERSION_CODE: ${{ steps.ver.outputs.code }}
+          # 未設定ならプチリリなしでビルドされる（アプリ側で自動的に飛ばす）
+          PETIT_CLIENT_APP_ID: ${{ secrets.PETIT_CLIENT_APP_ID }}
         run: ./gradlew :app:assembleRelease
 
       # 署名が debug 鍵に落ちていないことを確かめる

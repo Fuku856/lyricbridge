@@ -52,6 +52,7 @@ import com.lyricbridge.app.Lrc
 import com.lyricbridge.app.LyricBridgeState
 import com.lyricbridge.app.LyricsRepository
 import com.lyricbridge.app.LyricsStore
+import com.lyricbridge.app.LyricsProvider
 import com.lyricbridge.app.R
 import com.lyricbridge.app.ServiceState
 import com.lyricbridge.app.ui.theme.card
@@ -69,6 +70,10 @@ private sealed interface SearchResult {
 /** 歌詞を設定する相手の曲。検索中に次の曲へ進んでも変わらない。 */
 private data class TrackRef(val id: String, val title: String, val artist: String, val durationMs: Long) {
     val query: String get() = listOf(artist, title).filter { it.isNotEmpty() }.joinToString(" ")
+
+    /** 検索語がこの曲のままなら、アーティストと曲名を分けて渡す（LyricsPlus は両方が要る）。 */
+    fun hintFor(q: String): LyricsProvider.Track? =
+        if (q == query.trim()) LyricsProvider.Track(artist, title, durationMs / 1000) else null
 }
 
 private fun ServiceState.toTrackRef(): TrackRef? =
@@ -102,7 +107,8 @@ fun SearchScreen(onBack: () -> Unit) {
         // 前の検索が遅れて終わっても、新しい結果を上書きさせない
         job?.cancel()
         job = scope.launch {
-            val found = withContext(Dispatchers.IO) { repo.search(q) }
+            val hint = target?.hintFor(q)
+            val found = withContext(Dispatchers.IO) { repo.search(q, hint) }
             // 同期あり → 長さが近い順に並べる
             val want = (target?.durationMs ?: 0) / 1000
             result = SearchResult.Done(
@@ -345,6 +351,7 @@ private fun CandidateCard(
                     style = MaterialTheme.typography.bodyMedium,
                     modifier = Modifier.padding(vertical = 4.dp),
                 )
+                UnisonCredit(c.syncedLyrics)
                 if (!c.isSynced) {
                     Text(stringResource(R.string.search_unsynced_note), style = MaterialTheme.typography.bodySmall)
                 } else if (!canUse) {

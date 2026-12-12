@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -41,6 +42,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -71,9 +73,11 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.lyricbridge.app.Lrc
 import com.lyricbridge.app.LyricsSource
 import com.lyricbridge.app.LyricsStatus
+import com.lyricbridge.app.PetitLyricsProvider
 import com.lyricbridge.app.PlaybackClock
 import com.lyricbridge.app.R
 import com.lyricbridge.app.ServiceState
+import com.lyricbridge.app.UnisonProvider
 import com.lyricbridge.app.ui.theme.card
 import java.util.Locale
 import kotlinx.coroutines.Dispatchers
@@ -140,9 +144,52 @@ fun sourceLabel(source: String): String = when (source) {
     LyricsSource.PLAYER -> stringResource(R.string.source_player)
     LyricsSource.LRCLIB -> stringResource(R.string.source_lrclib)
     LyricsSource.LOCAL -> stringResource(R.string.source_local)
+    LyricsSource.PETIT -> stringResource(R.string.source_petit)
+    LyricsSource.KUGOU -> stringResource(R.string.source_kugou)
+    LyricsSource.LYRICSPLUS -> stringResource(R.string.source_lyricsplus)
+    LyricsSource.UNISON -> stringResource(R.string.source_unison)
     LyricsSource.MANUAL -> stringResource(R.string.source_manual)
     LyricsSource.CACHE -> stringResource(R.string.source_cache)
     else -> source
+}
+
+/** 設定画面で名前の下に出す説明。 */
+@Composable
+fun sourceDesc(source: String): String = when (source) {
+    LyricsSource.LOCAL -> stringResource(R.string.source_local_desc)
+    LyricsSource.PETIT -> {
+        val err = PetitLyricsProvider.lastError()
+        when {
+            !PetitLyricsProvider.configured() -> stringResource(R.string.source_petit_missing)
+            err != null && PetitLyricsProvider.isIdError(err) -> stringResource(R.string.source_petit_rejected, err)
+            err != null -> stringResource(R.string.source_petit_error, err)
+            else -> stringResource(R.string.source_petit_desc)
+        }
+    }
+    LyricsSource.KUGOU -> stringResource(R.string.source_kugou_desc)
+    LyricsSource.LYRICSPLUS -> stringResource(R.string.source_lyricsplus_desc)
+    LyricsSource.UNISON -> stringResource(R.string.source_unison_desc)
+    else -> stringResource(R.string.source_lrclib_desc)
+}
+
+/**
+ * Unison の歌詞のクレジット（Unison Community License が求める表記）。
+ * 「Lyrics from Unison」は曲ページへ、投稿者名は投稿者ページへのリンク。Unison の歌詞でなければ何も出さない。
+ */
+@Composable
+fun UnisonCredit(raw: String?) {
+    val links = raw?.let { UnisonProvider.creditLinks(it) } ?: return
+    val ctx = LocalContext.current
+    val name = Lrc.tag(raw, "by")
+    FlowRow(verticalArrangement = Arrangement.Center) {
+        TextButton(onClick = { ctx.openUrl(links[0]) }) { Text(stringResource(R.string.unison_credit)) }
+        if (!name.isNullOrEmpty()) {
+            val curator = links[1]
+            TextButton(onClick = { curator?.let { ctx.openUrl(it) } }, enabled = curator != null) {
+                Text(stringResource(R.string.unison_credit_by, name))
+            }
+        }
+    }
 }
 
 @Composable
