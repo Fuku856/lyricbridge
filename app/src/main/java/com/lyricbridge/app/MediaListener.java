@@ -54,6 +54,11 @@ public class MediaListener extends NotificationListenerService
     private static final long REBIND_MAX_MS = 300_000;
     /** 曲が変わった直後は位置が前の曲のまま届くことがある。この間は頭出しとみなさない。 */
     private static final long TRACK_SETTLE_MS = 2000;
+    /**
+     * 再生中にセッション一覧を読み直す間隔の下限。曲ごとにセッションを作り直すプレイヤー（Tidal など）で、
+     * OS からの知らせが抜けても前の曲に取り残されないための保険。refresh のついでにしか読まない。
+     */
+    private static final long SESSION_RECHECK_MS = 10_000;
     /** ロック画面からのシーク後、プレイヤーが追いつくまで待つ時間。 */
     private static final long SEEK_HOLD_MS = 1500;
     /** タイミング補正の連打をまとめる待ち時間。 */
@@ -83,6 +88,8 @@ public class MediaListener extends NotificationListenerService
     private MediaController controller;
     /** セッション一覧の変化を受け取る登録が済んだか。 */
     private boolean listening;
+    /** 最後にセッション一覧を読み直した時刻。 */
+    private long lastSessionCheck;
     /** 見張っているプレイヤー。OS の優先順。 */
     private Map<MediaSession.Token, Watch> watched = new LinkedHashMap<>();
 
@@ -173,6 +180,21 @@ public class MediaListener extends NotificationListenerService
             Log.w(TAG, what, t);
         }
     }
+
+    /** セッション一覧を読み直す。登録はし直さない。見張りはトークンで見分けるので二重にならない。 */
+    private final Runnable recheckSessions = new Runnable() {
+        @Override
+        public void run() {
+            safely("recheckSessions", () -> {
+                if (sessionManager == null || !listening) {
+                    return;
+                }
+                lastSessionCheck = SystemClock.elapsedRealtime();
+                updateSessions(sessionManager.getActiveSessions(
+                        new ComponentName(MediaListener.this, MediaListener.class)));
+            });
+        }
+    };
 
     private final Runnable rebind = new Runnable() {
         @Override
@@ -416,9 +438,14 @@ public class MediaListener extends NotificationListenerService
         @Override
         public void onSessionDestroyed() {
             safely("onSessionDestroyed", () -> {
+                boolean wasCurrent = c == controller;
                 watched.remove(c.getSessionToken());
                 stop();
                 pickController();
+                if (wasCurrent) {
+                    // 次の曲のセッションがもうできていても、その知らせが来ないことがある
+                    handler.post(recheckSessions);
+                }
             });
         }
     }
@@ -837,6 +864,11 @@ public class MediaListener extends NotificationListenerService
 
         // 通知は再生中だけ出す。一時停止・停止・プレイヤー不在なら、少し待って消す。
         boolean active = isPlaying(st);
+        if (active && now - lastSessionCheck >= SESSION_RECHECK_MS) {
+            // refresh の途中でプレイヤーを替えないよう、終わってから読み直す
+            lastSessionCheck = now;
+            handler.post(recheckSessions);
+        }
         if (!active) {
             if (posted && stoppedSince < 0) {
                 stoppedSince = now;
