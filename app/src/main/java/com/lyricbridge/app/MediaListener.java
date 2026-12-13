@@ -701,8 +701,9 @@ public class MediaListener extends NotificationListenerService
         int offset = Prefs.globalOffsetMs(this) + Prefs.trackOffsetMs(this, trackId);
         String shifted = Lrc.shift(raw, offset);
         List<Lrc.Line> parsed = Lrc.parse(shifted);
-        if (needsHeader && parsed.size() > 0 && parsed.get(0).timeMs > 0) {
-            shifted = "[00:00.00]" + title + "\n" + shifted;
+        if (needsHeader) {
+            // 0 秒に曲名、0.5 秒に最初の行。前奏の間もロック画面に歌詞が見える
+            shifted = Lrc.withTitleHeader(shifted, title);
             parsed = Lrc.parse(shifted);
         }
         if (parsed.isEmpty()) {
