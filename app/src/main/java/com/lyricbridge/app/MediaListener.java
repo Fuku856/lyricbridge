@@ -59,8 +59,8 @@ public class MediaListener extends NotificationListenerService
     /** タイミング補正の連打をまとめる待ち時間。 */
     private static final long OFFSET_DEBOUNCE_MS = 500;
     /**
-     * タイミングを変えたあと、ロック画面に「歌詞なし」を見せておく時間。
-     * 同じ曲のまま歌詞を差し替えると SystemUI が前の歌詞を使い続けることがあるので、一度空にしてから出し直す
+     * タイミングを変えたあと、ロック画面に曲名だけを見せておく時間。
+     * 同じ曲のまま歌詞を差し替えると SystemUI が前の歌詞を使い続けることがあるので、一度別の内容を挟んでから出し直す
      * （v0.5 では探し直しの間にこの状態があり、それで読み直されていた）。
      */
     private static final long OFFSET_BLANK_MS = 400;
@@ -102,9 +102,9 @@ public class MediaListener extends NotificationListenerService
     /** いまの曲になった時刻。 */
     private long trackSince;
     private int jumpGen;
-    /** 歌詞を差し替えた回数。lyricInfo の songId に混ぜて、別の歌詞だと SystemUI に伝える。 */
-    private int lyricsGen;
-    /** 次のロック画面への公開では歌詞を出さない（タイミング変更の読み直し用）。 */
+    /** メタデータを公開した回数。lyricInfo の songId に混ぜて、毎回解析し直させる。 */
+    private int publishSeq;
+    /** 次のロック画面への公開では歌詞を出さず、曲名だけにする（タイミング変更の読み直し用）。 */
     private boolean blankLyrics;
     /** プレイヤーがいなくなった時刻。いる間は -1。 */
     private long idleSince = -1;
@@ -247,7 +247,7 @@ public class MediaListener extends NotificationListenerService
                     }
                     applyLyrics(raw, LyricBridgeState.current().getSource(), baseNeedsHeader);
                     lastIndex = Integer.MIN_VALUE;
-                    // まず「歌詞なし」を公開し、少し待ってから新しい時刻の歌詞を出す
+                    // まず曲名だけを公開し、少し待ってから新しい時刻の歌詞を出す
                     blankLyrics = true;
                     lastMetaSig = "";
                     jumpGen++;
@@ -711,7 +711,6 @@ public class MediaListener extends NotificationListenerService
         }
         lines = parsed;
         lrcRaw = shifted;
-        lyricsGen++;
         lyricsStatus = LyricsStatus.FOUND;
         LyricBridgeState.setLines(source, parsed, offset);
     }
@@ -1022,8 +1021,11 @@ public class MediaListener extends NotificationListenerService
         // инициализирует слой текста.
         push |= ensureProxy();
         String head = line != null && !line.isEmpty() ? line : title;
-        // タイミング変更の直後は、歌詞があっても一度「歌詞なし」として出す（showAfterBlank 参照）
+        // タイミング変更の直後は、歌詞があっても一度曲名だけを出す（showAfterBlank 参照）
         boolean showLyrics = hasLyrics && !blankLyrics;
+        // 歌詞を出さないときも「歌詞なし」（noLyric）は送らず、曲名の 1 行を送る。
+        // noLyric を受け取るとロック画面のパネルが消え、次の曲で歌詞が来ても戻らないことがある
+        String published = showLyrics ? raw : titleLine(title);
 
         String sig = trackKey + "\u0000" + (showLyrics ? head : "-") + "\u0000"
                 + artUri + "\u0000" + artLoadedFor + "\u0000" + (artBitmap != null) + "\u0000" + artSeq;
@@ -1045,17 +1047,14 @@ public class MediaListener extends NotificationListenerService
             mb.putString(MediaMetadata.METADATA_KEY_MEDIA_ID,
                     Integer.toHexString(trackKey.hashCode() ^ (jumpGen * 7919)));
 
-            // 歌詞を差し替えるたびに変える。同じ曲で同じ songId だと、SystemUI が前の歌詞を使い続けることがある
-            int songId = ((title + artist).hashCode() ^ (lyricsGen * 7919)) & 0x7fffffff;
-            if (showLyrics) {
-                mb.putText("ucar.media.metadata.LYRICS_WHOLE", raw);
-                mb.putString("lyricInfo", infoJson(title, artist, raw, false, songId));
-            } else {
-                // Текста нет: явно сообщаем об этом. Раньше мы вообще не
-                // публиковали метаданные, и система продолжала показывать
-                // строки предыдущего трека, а состояние "залипало".
-                mb.putString("lyricInfo", infoJson(dispTitle, artist, "", true, songId));
+            // 公開のたびに変える。SystemUI は songId が前回と同じだと歌詞を解析し直さず、
+            // 行のない状態を返してパネルを消してしまう（本家 v0.6.1 の調査）
+            publishSeq++;
+            int songId = ((title + artist).hashCode() ^ (publishSeq * 7919)) & 0x7fffffff;
+            if (!published.isEmpty()) {
+                mb.putText("ucar.media.metadata.LYRICS_WHOLE", published);
             }
+            mb.putString("lyricInfo", infoJson(title, artist, published, false, songId));
 
             android.graphics.Bitmap artBmp = artBitmap;
             if (artBmp != null) {
@@ -1094,6 +1093,11 @@ public class MediaListener extends NotificationListenerService
         } else {
             stopSilentAudio();
         }
+    }
+
+    /** 歌詞を出さないときに送る 1 行。曲名が無ければ空。 */
+    private static String titleLine(String title) {
+        return title == null || title.isEmpty() ? "" : Lrc.format(0) + title;
     }
 
     /** Невидимые маркеры: заставляют SystemUI увидеть "новую песню". */
