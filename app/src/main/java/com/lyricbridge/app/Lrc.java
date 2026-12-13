@@ -125,6 +125,112 @@ public final class Lrc {
         return Long.parseLong(min) * 60000L + Long.parseLong(sec) * 1000L + ms;
     }
 
+    /** 曲名も歌手名も無いときに、歌詞の代わりに送る文字。 */
+    static final String NO_NAME_LINE = "\u266A";
+
+    /**
+     * 行の文字として使えるようにする。曲名に [2:30] のような時刻に見える部分があると、
+     * その行は時刻だけの空行として読まれて消えるので、かっこを丸かっこに替える。
+     */
+    static String lineText(String s) {
+        if (s == null) {
+            return "";
+        }
+        Matcher m = TIME.matcher(s);
+        StringBuffer sb = new StringBuffer(s.length());
+        while (m.find()) {
+            String tag = m.group();
+            m.appendReplacement(sb, Matcher.quoteReplacement(
+                    "(" + tag.substring(1, tag.length() - 1) + ")"));
+        }
+        m.appendTail(sb);
+        return sb.toString().replace('\n', ' ').replace('\r', ' ').trim();
+    }
+
+    /**
+     * 歌詞を出さないときに送る 1 行（0 秒）。曲名、なければ歌手名、どちらもなければ ♪。
+     * 空の歌詞を送ると、SystemUI が前の曲の歌詞を出したままにすることがあるので、必ず 1 行にする。
+     */
+    public static String titleLine(String title, String artist) {
+        String text = lineText(title);
+        if (text.isEmpty()) {
+            text = lineText(artist);
+        }
+        if (text.isEmpty()) {
+            text = NO_NAME_LINE;
+        }
+        return format(0) + text;
+    }
+
+    /** 最初の歌詞行を出し始める時刻。0 秒の位置は曲名に使う。 */
+    static final long INTRO_LINE_MS = 500;
+
+    /**
+     * 先頭に曲名の行を足す。最初の歌詞行が 0 秒より後なら、
+     * 0 秒に曲名、0.5 秒に最初の歌詞行を置き、元の位置のその行は消す（同じ行を 2 度出さない）。
+     *
+     * ColorOS は行番号 0 の位置に歌詞ではなく曲の情報を出す。最初の行を前に寄せておくと、
+     * 前奏の間もロック画面に歌詞が見える。最初の行より前にある空行（間奏の印）は、
+     * 寄せた行をすぐ消してしまうので取り除く。
+     * 最初の行がもともと 0.5 秒以内ならその行は動かさない。0 秒に行がある、曲名が無い、
+     * 歌詞の行が無いときは raw をそのまま返す。
+     */
+    public static String withTitleHeader(String raw, String title) {
+        List<Line> parsed = parse(raw);
+        String head = lineText(title);
+        if (parsed.isEmpty() || parsed.get(0).timeMs <= 0 || head.isEmpty()) {
+            return raw;
+        }
+        Line first = parsed.get(0);
+        boolean move = first.timeMs > INTRO_LINE_MS;
+        StringBuilder sb = new StringBuilder(raw.length() + head.length() + 32);
+        sb.append(format(0)).append(head).append('\n');
+        if (move) {
+            sb.append(format(INTRO_LINE_MS)).append(first.text).append('\n');
+        }
+        boolean removed = !move;
+        String[] rows = raw.split("\n", -1);
+        for (int r = 0; r < rows.length; r++) {
+            String row = rows[r];
+            Matcher m = TIME.matcher(row);
+            List<String> tags = new ArrayList<>();
+            List<Long> times = new ArrayList<>();
+            int tail = 0;
+            while (m.find()) {
+                tags.add(m.group());
+                times.add(toMs(m.group(1), m.group(2), m.group(3)));
+                tail = m.end();
+            }
+            String out = row;
+            if (!times.isEmpty()) {
+                String rest = row.substring(Math.min(tail, row.length()));
+                String text = rest.trim();
+                if (text.isEmpty()) {
+                    boolean beforeFirst = true;
+                    for (long t : times) {
+                        beforeFirst &= t < first.timeMs;
+                    }
+                    if (beforeFirst) {
+                        continue;
+                    }
+                } else if (!removed && text.equals(first.text) && times.contains(first.timeMs)) {
+                    removed = true;
+                    int at = times.indexOf(first.timeMs);
+                    tags.remove(at);
+                    if (tags.isEmpty()) {
+                        continue;
+                    }
+                    out = String.join("", tags) + rest;
+                }
+            }
+            sb.append(out);
+            if (r < rows.length - 1) {
+                sb.append('\n');
+            }
+        }
+        return sb.toString();
+    }
+
     /** (時刻, 行) の並びから LRC を作る。時刻順に並べ直す。行が無ければ null。 */
     public static String build(List<Line> lines) {
         if (lines == null || lines.isEmpty()) {

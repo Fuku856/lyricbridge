@@ -54,13 +54,18 @@ public class MediaListener extends NotificationListenerService
     private static final long REBIND_MAX_MS = 300_000;
     /** 曲が変わった直後は位置が前の曲のまま届くことがある。この間は頭出しとみなさない。 */
     private static final long TRACK_SETTLE_MS = 2000;
+    /**
+     * 再生中にセッション一覧を読み直す間隔の下限。曲ごとにセッションを作り直すプレイヤー（Tidal など）で、
+     * OS からの知らせが抜けても前の曲に取り残されないための保険。refresh のついでにしか読まない。
+     */
+    private static final long SESSION_RECHECK_MS = 10_000;
     /** ロック画面からのシーク後、プレイヤーが追いつくまで待つ時間。 */
     private static final long SEEK_HOLD_MS = 1500;
     /** タイミング補正の連打をまとめる待ち時間。 */
     private static final long OFFSET_DEBOUNCE_MS = 500;
     /**
-     * タイミングを変えたあと、ロック画面に「歌詞なし」を見せておく時間。
-     * 同じ曲のまま歌詞を差し替えると SystemUI が前の歌詞を使い続けることがあるので、一度空にしてから出し直す
+     * タイミングを変えたあと、ロック画面に曲名だけを見せておく時間。
+     * 同じ曲のまま歌詞を差し替えると SystemUI が前の歌詞を使い続けることがあるので、一度別の内容を挟んでから出し直す
      * （v0.5 では探し直しの間にこの状態があり、それで読み直されていた）。
      */
     private static final long OFFSET_BLANK_MS = 400;
@@ -83,6 +88,8 @@ public class MediaListener extends NotificationListenerService
     private MediaController controller;
     /** セッション一覧の変化を受け取る登録が済んだか。 */
     private boolean listening;
+    /** 最後にセッション一覧を読み直した時刻。 */
+    private long lastSessionCheck;
     /** 見張っているプレイヤー。OS の優先順。 */
     private Map<MediaSession.Token, Watch> watched = new LinkedHashMap<>();
 
@@ -102,9 +109,14 @@ public class MediaListener extends NotificationListenerService
     /** いまの曲になった時刻。 */
     private long trackSince;
     private int jumpGen;
-    /** 歌詞を差し替えた回数。lyricInfo の songId に混ぜて、別の歌詞だと SystemUI に伝える。 */
-    private int lyricsGen;
-    /** 次のロック画面への公開では歌詞を出さない（タイミング変更の読み直し用）。 */
+    /**
+     * 公開する歌詞か世代（jumpGen）が変わった回数。lyricInfo の songId に混ぜて、SystemUI に解析し直させる。
+     * 行が進むだけの再公開では変えない（毎行解析し直すと、歌詞の表示が作り直されてちらつく）。
+     */
+    private int lyricsSeq;
+    /** 前回の公開の歌詞と世代。これが変わったときだけ lyricsSeq を進める。 */
+    private String lastLyricsKey = "";
+    /** 次のロック画面への公開では歌詞を出さず、曲名だけにする（タイミング変更の読み直し用）。 */
     private boolean blankLyrics;
     /** プレイヤーがいなくなった時刻。いる間は -1。 */
     private long idleSince = -1;
@@ -173,6 +185,21 @@ public class MediaListener extends NotificationListenerService
             Log.w(TAG, what, t);
         }
     }
+
+    /** セッション一覧を読み直す。登録はし直さない。見張りはトークンで見分けるので二重にならない。 */
+    private final Runnable recheckSessions = new Runnable() {
+        @Override
+        public void run() {
+            safely("recheckSessions", () -> {
+                if (sessionManager == null || !listening) {
+                    return;
+                }
+                lastSessionCheck = SystemClock.elapsedRealtime();
+                updateSessions(sessionManager.getActiveSessions(
+                        new ComponentName(MediaListener.this, MediaListener.class)));
+            });
+        }
+    };
 
     private final Runnable rebind = new Runnable() {
         @Override
@@ -247,7 +274,7 @@ public class MediaListener extends NotificationListenerService
                     }
                     applyLyrics(raw, LyricBridgeState.current().getSource(), baseNeedsHeader);
                     lastIndex = Integer.MIN_VALUE;
-                    // まず「歌詞なし」を公開し、少し待ってから新しい時刻の歌詞を出す
+                    // まず曲名だけを公開し、少し待ってから新しい時刻の歌詞を出す
                     blankLyrics = true;
                     lastMetaSig = "";
                     jumpGen++;
@@ -298,6 +325,17 @@ public class MediaListener extends NotificationListenerService
     public void onListenerDisconnected() {
         super.onListenerDisconnected();
         LyricBridgeState.setConnected(false);
+        // 切れている間はセッション一覧を読めない（読み直しのたびに SecurityException になる）。
+        // つなぎ直したときに bindSessions が登録し直せるよう、登録も外しておく
+        handler.removeCallbacks(recheckSessions);
+        if (listening && sessionManager != null) {
+            try {
+                sessionManager.removeOnActiveSessionsChangedListener(this);
+            } catch (Throwable t) {
+                Log.w(TAG, "removeOnActiveSessionsChangedListener", t);
+            }
+        }
+        listening = false;
         // onDestroy からも呼ばれる。すぐにはつなぎ直さず、少し待って切れたままか確かめる。
         ServiceGuard.onDisconnected(this);
     }
@@ -416,9 +454,14 @@ public class MediaListener extends NotificationListenerService
         @Override
         public void onSessionDestroyed() {
             safely("onSessionDestroyed", () -> {
+                boolean wasCurrent = c == controller;
                 watched.remove(c.getSessionToken());
                 stop();
                 pickController();
+                if (wasCurrent) {
+                    // 次の曲のセッションがもうできていても、その知らせが来ないことがある
+                    handler.post(recheckSessions);
+                }
             });
         }
     }
@@ -528,13 +571,10 @@ public class MediaListener extends NotificationListenerService
             dumpMetadata(md);
         }
         String t = str(md, MediaMetadata.METADATA_KEY_TITLE);
-        String a = str(md, MediaMetadata.METADATA_KEY_ARTIST);
-        if (a.isEmpty()) {
-            a = str(md, MediaMetadata.METADATA_KEY_ALBUM_ARTIST);
-        }
+        String a = artistOf(md);
         long durLocal = md.getLong(MediaMetadata.METADATA_KEY_DURATION);
 
-        String key = a + "\u0000" + t + "\u0000" + durLocal;
+        String key = trackKeyOf(md);
         boolean newTrack = !key.equals(trackKey);
 
         // Obложку обновляем на КАЖДОМ апдейте метаданных: Tidal присылает
@@ -610,6 +650,27 @@ public class MediaListener extends NotificationListenerService
                 forcePush = true;
             }
             repo.store().writeCache(trackId, fromPlayer, LyricsSource.PLAYER);
+            return;
+        }
+
+        // 手動の指定や保存済みの歌詞なら、その場で読む。最初の公開から歌詞の全文が入り、
+        // ロック画面のパネルが曲の頭から出る（検索を待つと、曲名だけの公開を挟む）
+        LyricsRepository.Result quick = null;
+        try {
+            quick = repo.resolveOffline(a, t, durSec);
+        } catch (Throwable e) {
+            Log.w(TAG, "resolveOffline", e);
+        }
+        if (quick != null && (quick.raw != null || quick.disabled)) {
+            synchronized (this) {
+                cancelFetch();
+                if (quick.raw != null) {
+                    applyLyrics(quick.raw, quick.source, true);
+                } else {
+                    clearLyrics(LyricsStatus.DISABLED, LyricsSource.MANUAL);
+                }
+                forcePush = true;
+            }
             return;
         }
 
@@ -701,8 +762,9 @@ public class MediaListener extends NotificationListenerService
         int offset = Prefs.globalOffsetMs(this) + Prefs.trackOffsetMs(this, trackId);
         String shifted = Lrc.shift(raw, offset);
         List<Lrc.Line> parsed = Lrc.parse(shifted);
-        if (needsHeader && parsed.size() > 0 && parsed.get(0).timeMs > 0) {
-            shifted = "[00:00.00]" + title + "\n" + shifted;
+        if (needsHeader) {
+            // 0 秒に曲名、0.5 秒に最初の行。前奏の間もロック画面に歌詞が見える
+            shifted = Lrc.withTitleHeader(shifted, title);
             parsed = Lrc.parse(shifted);
         }
         if (parsed.isEmpty()) {
@@ -711,7 +773,6 @@ public class MediaListener extends NotificationListenerService
         }
         lines = parsed;
         lrcRaw = shifted;
-        lyricsGen++;
         lyricsStatus = LyricsStatus.FOUND;
         LyricBridgeState.setLines(source, parsed, offset);
     }
@@ -800,7 +861,7 @@ public class MediaListener extends NotificationListenerService
         PlaybackClock.Drift drift = clock.check(posMs, now);
         if (drift == PlaybackClock.Drift.RESTART && playing
                 && lastPushState == PlaybackState.STATE_PLAYING
-                && now - trackSince > TRACK_SETTLE_MS) {
+                && now - trackSince > TRACK_SETTLE_MS && sameTrackAsPlayer()) {
             // Скачок позиции при неизменном треке: кнопка предыдущий или внешняя перемотка.
             restartAsNewSong();
         } else if (drift != PlaybackClock.Drift.NONE) {
@@ -816,6 +877,11 @@ public class MediaListener extends NotificationListenerService
 
         // 通知は再生中だけ出す。一時停止・停止・プレイヤー不在なら、少し待って消す。
         boolean active = isPlaying(st);
+        if (active && now - lastSessionCheck >= SESSION_RECHECK_MS) {
+            // refresh の途中でプレイヤーを替えないよう、終わってから読み直す
+            lastSessionCheck = now;
+            handler.post(recheckSessions);
+        }
         if (!active) {
             if (posted && stoppedSince < 0) {
                 stoppedSince = now;
@@ -875,10 +941,38 @@ public class MediaListener extends NotificationListenerService
         if (seekPos >= 0) {
             next = Math.min(next, seekAt + SEEK_HOLD_MS - now);
         }
+        if (clock.confirmingJump()) {
+            next = Math.min(next, PlaybackClock.CONFIRM_MS);
+        }
         if (controller == null && proxy != null && proxy.isActive()) {
             next = Math.min(next, IDLE_BEFORE_PARK_MS - idle);
         }
         nextTick = next == Long.MAX_VALUE ? -1 : Math.max(20, next);
+    }
+
+    /**
+     * プレイヤーがいま出している曲が、こちらの曲と同じか（歌手・曲名・長さで比べる。onTrack と同じ）。
+     * 位置が飛んだのに曲が違うなら曲送りで、曲の情報はまもなく onTrack に届く。そこで頭出しの扱いにすると、
+     * 前の曲の歌詞を出し直してしまう。同じ曲名の曲が続くこともあるので、曲名だけでは比べない。
+     */
+    private boolean sameTrackAsPlayer() {
+        try {
+            MediaMetadata md = controller == null ? null : controller.getMetadata();
+            return md == null || trackKeyOf(md).equals(trackKey);
+        } catch (Throwable t) {
+            return true;
+        }
+    }
+
+    private static String artistOf(MediaMetadata md) {
+        String a = str(md, MediaMetadata.METADATA_KEY_ARTIST);
+        return a.isEmpty() ? str(md, MediaMetadata.METADATA_KEY_ALBUM_ARTIST) : a;
+    }
+
+    /** 曲を見分けるキー。歌手・曲名・長さ。 */
+    private static String trackKeyOf(MediaMetadata md) {
+        return artistOf(md) + "\u0000" + str(md, MediaMetadata.METADATA_KEY_TITLE)
+                + "\u0000" + md.getLong(MediaMetadata.METADATA_KEY_DURATION);
     }
 
     /** 再生中か。バッファ中や曲送り中も、再生の途中として扱う。 */
@@ -1022,8 +1116,11 @@ public class MediaListener extends NotificationListenerService
         // инициализирует слой текста.
         push |= ensureProxy();
         String head = line != null && !line.isEmpty() ? line : title;
-        // タイミング変更の直後は、歌詞があっても一度「歌詞なし」として出す（showAfterBlank 参照）
+        // タイミング変更の直後は、歌詞があっても一度曲名だけを出す（showAfterBlank 参照）
         boolean showLyrics = hasLyrics && !blankLyrics;
+        // 歌詞を出さないときも「歌詞なし」（noLyric）は送らず、曲名の 1 行を送る。
+        // noLyric を受け取るとロック画面のパネルが消え、次の曲で歌詞が来ても戻らないことがある
+        String published = showLyrics ? raw : Lrc.titleLine(title, artist);
 
         String sig = trackKey + "\u0000" + (showLyrics ? head : "-") + "\u0000"
                 + artUri + "\u0000" + artLoadedFor + "\u0000" + (artBitmap != null) + "\u0000" + artSeq;
@@ -1045,17 +1142,19 @@ public class MediaListener extends NotificationListenerService
             mb.putString(MediaMetadata.METADATA_KEY_MEDIA_ID,
                     Integer.toHexString(trackKey.hashCode() ^ (jumpGen * 7919)));
 
-            // 歌詞を差し替えるたびに変える。同じ曲で同じ songId だと、SystemUI が前の歌詞を使い続けることがある
-            int songId = ((title + artist).hashCode() ^ (lyricsGen * 7919)) & 0x7fffffff;
-            if (showLyrics) {
-                mb.putText("ucar.media.metadata.LYRICS_WHOLE", raw);
-                mb.putString("lyricInfo", infoJson(title, artist, raw, false, songId));
-            } else {
-                // Текста нет: явно сообщаем об этом. Раньше мы вообще не
-                // публиковали метаданные, и система продолжала показывать
-                // строки предыдущего трека, а состояние "залипало".
-                mb.putString("lyricInfo", infoJson(dispTitle, artist, "", true, songId));
+            // 歌詞の中身か世代が変わったら変える。SystemUI は songId が前回と同じだと歌詞を解析し直さず、
+            // 行のない状態を返してパネルを消してしまう（本家 v0.6.1 の調査）。曲を行き来して
+            // 同じ曲に戻ったときも、歌詞を入れ直した直後なので変わる
+            String lyricsKey = jumpGen + "\u0000" + published;
+            if (!lyricsKey.equals(lastLyricsKey)) {
+                lastLyricsKey = lyricsKey;
+                lyricsSeq++;
             }
+            int songId = ((title + artist).hashCode() ^ (lyricsSeq * 7919)) & 0x7fffffff;
+            if (!published.isEmpty()) {
+                mb.putText("ucar.media.metadata.LYRICS_WHOLE", published);
+            }
+            mb.putString("lyricInfo", infoJson(title, artist, published, false, songId));
 
             android.graphics.Bitmap artBmp = artBitmap;
             if (artBmp != null) {
