@@ -68,4 +68,36 @@ public class LrcHeaderTest {
         String out = Lrc.withTitleHeader(shifted, "Song");
         assertEquals("[00:00.00]Song\n[00:00.50]one\n[00:24.00]two", out);
     }
+
+    @Test
+    public void titleWithATimeLikeTagStaysALine() {
+        String out = Lrc.withTitleHeader("[00:20.00]one", "Intro [0:45]");
+        List<Lrc.Line> lines = Lrc.parse(out);
+        assertEquals(2, lines.size());
+        assertEquals("Intro (0:45)", lines.get(0).text);
+        assertEquals(0, lines.get(0).timeMs);
+        assertEquals("one", lines.get(1).text);
+    }
+
+    // ---- Lrc.titleLine: 歌詞を出さないときの 1 行 ----
+
+    @Test
+    public void titleLineUsesTitleThenArtistThenANote() {
+        assertEquals("[00:00.00]Song", Lrc.titleLine("Song", "Artist"));
+        assertEquals("[00:00.00]Artist", Lrc.titleLine("", "Artist"));
+        assertEquals("[00:00.00]Artist", Lrc.titleLine(null, " Artist "));
+        assertEquals("[00:00.00]" + Lrc.NO_NAME_LINE, Lrc.titleLine("", ""));
+        assertEquals("[00:00.00]" + Lrc.NO_NAME_LINE, Lrc.titleLine(null, null));
+    }
+
+    @Test
+    public void titleLineAlwaysParsesToOneLine() {
+        for (String t : new String[]{"Song [2:30]", "[01:02.03]", "a\nb", "  ", "Song"}) {
+            List<Lrc.Line> lines = Lrc.parse(Lrc.titleLine(t, ""));
+            assertEquals(t, 1, lines.size());
+            assertEquals(0, lines.get(0).timeMs);
+        }
+        assertEquals("(01:02.03)", Lrc.parse(Lrc.titleLine("[01:02.03]", "")).get(0).text);
+        assertEquals("a b", Lrc.parse(Lrc.titleLine("a\nb", "")).get(0).text);
+    }
 }

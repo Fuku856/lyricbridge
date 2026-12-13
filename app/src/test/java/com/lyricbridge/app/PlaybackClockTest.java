@@ -47,6 +47,16 @@ public class PlaybackClockTest {
     }
 
     @Test
+    public void pushDuringConfirmationKeepsTheJump() {
+        PlaybackClock c = new PlaybackClock();
+        c.sync(60_000, 1f, 0);
+        assertEquals(Drift.NONE, c.check(0, 400));
+        c.sync(100, 1f, 500); // 再生状態が変わって、飛んだ先の位置を送り直した
+        assertTrue(c.confirmingJump());
+        assertEquals(Drift.RESTART, c.check(300, 700));
+    }
+
+    @Test
     public void jumpThatComesBackIsIgnored() {
         PlaybackClock c = new PlaybackClock();
         c.sync(60_000, 1f, 0);

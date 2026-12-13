@@ -37,6 +37,13 @@ public final class PlaybackClock {
     private long driftSince = -1;
     /** 大きく飛んだのに気づいた時刻。確かめている間だけ 0 以上。 */
     private long jumpSince = -1;
+    /**
+     * 飛ぶ前にロック画面が出していたはずの位置の起点。確かめている間に別の理由で sync しても
+     * 起点は飛んだ先に変わってしまうので、飛んだかどうかはこちらで見る。
+     */
+    private long jumpBasePos;
+    private float jumpBaseSpeed;
+    private long jumpBaseWall;
     private long lastResync = Long.MIN_VALUE / 2;
 
     /** 位置をロック画面へ伝えたときに呼ぶ。停止中の speed は 0。 */
@@ -46,7 +53,7 @@ public final class PlaybackClock {
         baseSpeed = speed;
         baseWall = now;
         driftSince = -1;
-        jumpSince = -1;
+        // 確かめている頭出しは残す。位置を送り直しただけで取り消すと、頭出しを見逃す
     }
 
     /** 曲やプレイヤーが変わったとき。次に sync するまでずれは判定しない。 */
@@ -85,20 +92,26 @@ public final class PlaybackClock {
         if (!synced) {
             return Drift.NONE;
         }
+        if (jumpSince >= 0) {
+            long beforeJump = jumpBasePos + (long) ((now - jumpBaseWall) * jumpBaseSpeed);
+            if (Math.abs(pos - beforeJump) <= RESTART_MS) {
+                jumpSince = -1; // 元の位置に戻った。一瞬おかしな位置が届いただけ
+            } else if (now - jumpSince >= CONFIRM_MS) {
+                jumpSince = -1;
+                return Drift.RESTART;
+            } else {
+                return Drift.NONE;
+            }
+        }
         long off = Math.abs(pos - expected(now));
         if (off > RESTART_MS) {
             // 1 回目は保留。CONFIRM_MS たっても飛んだままなら頭出しかシーク
-            if (jumpSince < 0) {
-                jumpSince = now;
-                return Drift.NONE;
-            }
-            if (now - jumpSince < CONFIRM_MS) {
-                return Drift.NONE;
-            }
-            jumpSince = -1;
-            return Drift.RESTART;
+            jumpSince = now;
+            jumpBasePos = basePos;
+            jumpBaseSpeed = baseSpeed;
+            jumpBaseWall = baseWall;
+            return Drift.NONE;
         }
-        jumpSince = -1;
         if (off < RESYNC_MS) {
             driftSince = -1;
             return Drift.NONE;
