@@ -821,7 +821,7 @@ public class MediaListener extends NotificationListenerService
         PlaybackClock.Drift drift = clock.check(posMs, now);
         if (drift == PlaybackClock.Drift.RESTART && playing
                 && lastPushState == PlaybackState.STATE_PLAYING
-                && now - trackSince > TRACK_SETTLE_MS) {
+                && now - trackSince > TRACK_SETTLE_MS && sameTrackAsPlayer()) {
             // Скачок позиции при неизменном треке: кнопка предыдущий или внешняя перемотка.
             restartAsNewSong();
         } else if (drift != PlaybackClock.Drift.NONE) {
@@ -896,10 +896,26 @@ public class MediaListener extends NotificationListenerService
         if (seekPos >= 0) {
             next = Math.min(next, seekAt + SEEK_HOLD_MS - now);
         }
+        if (clock.confirmingJump()) {
+            next = Math.min(next, PlaybackClock.CONFIRM_MS);
+        }
         if (controller == null && proxy != null && proxy.isActive()) {
             next = Math.min(next, IDLE_BEFORE_PARK_MS - idle);
         }
         nextTick = next == Long.MAX_VALUE ? -1 : Math.max(20, next);
+    }
+
+    /**
+     * プレイヤーがいま出している曲名が、こちらの曲と同じか。位置が飛んだのに曲名が違うなら曲送りで、
+     * 曲の情報はまもなく onTrack に届く。そこで頭出しの扱いにすると、前の曲の歌詞を出し直してしまう。
+     */
+    private boolean sameTrackAsPlayer() {
+        try {
+            MediaMetadata md = controller == null ? null : controller.getMetadata();
+            return md == null || str(md, MediaMetadata.METADATA_KEY_TITLE).equals(title);
+        } catch (Throwable t) {
+            return true;
+        }
     }
 
     /** 再生中か。バッファ中や曲送り中も、再生の途中として扱う。 */

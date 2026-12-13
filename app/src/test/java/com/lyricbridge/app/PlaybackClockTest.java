@@ -1,6 +1,8 @@
 package com.lyricbridge.app;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import com.lyricbridge.app.PlaybackClock.Drift;
 
@@ -20,11 +22,38 @@ public class PlaybackClockTest {
     }
 
     @Test
-    public void bigJumpIsRestart() {
+    public void bigJumpIsRestartOnceConfirmed() {
         PlaybackClock c = new PlaybackClock();
         c.sync(60_000, 1f, 0);
-        assertEquals(Drift.RESTART, c.check(0, 400));
-        assertEquals(Drift.RESTART, c.check(63_500 + 400, 400));
+        assertEquals(Drift.NONE, c.check(0, 400)); // まず保留
+        assertTrue(c.confirmingJump());
+        assertEquals(Drift.NONE, c.check(100, 500));
+        assertEquals(Drift.RESTART, c.check(300, 700));
+        assertFalse(c.confirmingJump());
+
+        c.sync(60_000, 1f, 0);
+        assertEquals(Drift.NONE, c.check(63_500 + 400, 400));
+        assertEquals(Drift.RESTART, c.check(63_500 + 800, 800));
+    }
+
+    @Test
+    public void trackChangeCancelsAPendingJump() {
+        PlaybackClock c = new PlaybackClock();
+        c.sync(60_000, 1f, 0);
+        assertEquals(Drift.NONE, c.check(0, 400));
+        c.reset(); // 曲の情報が届いた
+        assertFalse(c.confirmingJump());
+        assertEquals(Drift.NONE, c.check(300, 700));
+    }
+
+    @Test
+    public void jumpThatComesBackIsIgnored() {
+        PlaybackClock c = new PlaybackClock();
+        c.sync(60_000, 1f, 0);
+        assertEquals(Drift.NONE, c.check(0, 400));
+        assertEquals(Drift.NONE, c.check(60_700, 700)); // 一瞬だけ 0 を返した
+        assertFalse(c.confirmingJump());
+        assertEquals(Drift.NONE, c.check(61_000, 1000));
     }
 
     @Test
@@ -55,7 +84,8 @@ public class PlaybackClockTest {
         PlaybackClock c = new PlaybackClock();
         c.sync(30_000, 0f, 0);
         assertEquals(Drift.NONE, c.check(30_000, 600_000));
-        assertEquals(Drift.RESTART, c.check(90_000, 600_400)); // 停止中のシーク
+        assertEquals(Drift.NONE, c.check(90_000, 600_400)); // 停止中のシーク
+        assertEquals(Drift.RESTART, c.check(90_000, 600_700));
     }
 
     @Test

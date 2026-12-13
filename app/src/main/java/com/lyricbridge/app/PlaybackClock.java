@@ -14,6 +14,11 @@ public final class PlaybackClock {
     static final long RESTART_MS = 3000;
     /** 小さなずれは、この時間続いたときだけ直す（位置を秒単位で丸めるプレイヤーの揺れを拾わない）。 */
     static final long SUSTAIN_MS = 1500;
+    /**
+     * 大きく飛んでから、頭出しと決めるまでの時間。曲送りでは曲の情報より先に位置が 0 に戻ることがあり、
+     * その場合はこの間に曲が変わる（reset で取り消される）。
+     */
+    static final long CONFIRM_MS = 300;
     /** 小さなずれを直す間隔の下限。 */
     static final long RESYNC_INTERVAL_MS = 5000;
 
@@ -30,6 +35,8 @@ public final class PlaybackClock {
     private float baseSpeed;
     private long baseWall;
     private long driftSince = -1;
+    /** 大きく飛んだのに気づいた時刻。確かめている間だけ 0 以上。 */
+    private long jumpSince = -1;
     private long lastResync = Long.MIN_VALUE / 2;
 
     /** 位置をロック画面へ伝えたときに呼ぶ。停止中の speed は 0。 */
@@ -39,12 +46,14 @@ public final class PlaybackClock {
         baseSpeed = speed;
         baseWall = now;
         driftSince = -1;
+        jumpSince = -1;
     }
 
     /** 曲やプレイヤーが変わったとき。次に sync するまでずれは判定しない。 */
     void reset() {
         synced = false;
         driftSince = -1;
+        jumpSince = -1;
     }
 
     /** ロック画面がいま表示しているはずの位置。 */
@@ -55,6 +64,11 @@ public final class PlaybackClock {
     /** 小さなずれが続くか様子を見ている途中か。 */
     boolean watchingDrift() {
         return driftSince >= 0;
+    }
+
+    /** 大きく飛んだのを確かめている途中か。CONFIRM_MS 以内にもう一度 check すること。 */
+    boolean confirmingJump() {
+        return jumpSince >= 0;
     }
 
     /** 次の行が始まるまでの待ち時間。次の行がなければ max。 */
@@ -73,8 +87,18 @@ public final class PlaybackClock {
         }
         long off = Math.abs(pos - expected(now));
         if (off > RESTART_MS) {
+            // 1 回目は保留。CONFIRM_MS たっても飛んだままなら頭出しかシーク
+            if (jumpSince < 0) {
+                jumpSince = now;
+                return Drift.NONE;
+            }
+            if (now - jumpSince < CONFIRM_MS) {
+                return Drift.NONE;
+            }
+            jumpSince = -1;
             return Drift.RESTART;
         }
+        jumpSince = -1;
         if (off < RESYNC_MS) {
             driftSince = -1;
             return Drift.NONE;
