@@ -613,6 +613,27 @@ public class MediaListener extends NotificationListenerService
             return;
         }
 
+        // 手動の指定や保存済みの歌詞なら、その場で読む。最初の公開から歌詞の全文が入り、
+        // ロック画面のパネルが曲の頭から出る（検索を待つと、曲名だけの公開を挟む）
+        LyricsRepository.Result quick = null;
+        try {
+            quick = repo.resolveOffline(a, t, durSec);
+        } catch (Throwable e) {
+            Log.w(TAG, "resolveOffline", e);
+        }
+        if (quick != null && (quick.raw != null || quick.disabled)) {
+            synchronized (this) {
+                cancelFetch();
+                if (quick.raw != null) {
+                    applyLyrics(quick.raw, quick.source, true);
+                } else {
+                    clearLyrics(LyricsStatus.DISABLED, LyricsSource.MANUAL);
+                }
+                forcePush = true;
+            }
+            return;
+        }
+
         fetchLyrics(a, t, durSec, 0);
     }
 

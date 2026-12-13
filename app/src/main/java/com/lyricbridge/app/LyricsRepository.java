@@ -119,6 +119,41 @@ public final class LyricsRepository {
         return resolve(store, providers(), artist, title, durSec, token);
     }
 
+    /**
+     * ネットワークも端末内のフォルダも使わずに決まる結果（手動の指定と、保存済みの歌詞）。
+     * resolve と同じ結果になるときだけ返し、決まらなければ null。ファイルを 1〜2 個読むだけなので、
+     * 曲が変わった直後にメインスレッドから呼んでよい。
+     */
+    Result resolveOffline(String artist, String title, long durSec) {
+        return resolveOffline(store, providers(), artist, title, durSec);
+    }
+
+    static Result resolveOffline(LyricsStore store, List<LyricsProvider> providers,
+                                 String artist, String title, long durSec) {
+        String id = LyricsStore.trackId(artist, title, durSec);
+        LyricsStore.Entry manual = store.readManual(id);
+        if (manual != null) {
+            return new Result(manual.raw, LyricsSource.MANUAL, manual.disabled, false);
+        }
+        LyricsStore.Entry cached = store.readCache(id);
+        if (cached != null && LyricsSource.PLAYER.equals(cached.source)) {
+            return Result.found(cached.raw, cached.source);
+        }
+        // resolve は先頭から順に見て、端末内のファイルより後ろで初めて保存済みの歌詞を使う。
+        // 先頭が端末内のファイルなら、そちらで見つかるかもしれないので決められない
+        if (providers.isEmpty() || LyricsSource.LOCAL.equals(providers.get(0).id())
+                || !cacheUsable(cached, providers)) {
+            return null;
+        }
+        return Result.found(cached.raw, cached.source);
+    }
+
+    /** 保存済みの歌詞は、取得元のソースが今も有効なときだけ使う（無効にしたソースの歌詞を出し続けない）。 */
+    private static boolean cacheUsable(LyricsStore.Entry cached, List<LyricsProvider> providers) {
+        return cached != null && !LyricsSource.LOCAL.equals(cached.source)
+                && (LyricsSource.CACHE.equals(cached.source) || hasProvider(providers, cached.source));
+    }
+
     static Result resolve(LyricsStore store, List<LyricsProvider> providers,
                           String artist, String title, long durSec, FetchToken token) {
         String id = LyricsStore.trackId(artist, title, durSec);
@@ -136,9 +171,7 @@ public final class LyricsRepository {
         // 調べたソースの組み合わせも残し、ソースが増えたら調べ直す
         String missKey = missKey(providers);
         boolean miss = store.hasMiss(id, missKey);
-        // 保存済みの歌詞は、取得元のソースが今も有効なときだけ使う（無効にしたソースの歌詞を出し続けない）
-        boolean cacheUsable = cached != null && !LyricsSource.LOCAL.equals(cached.source)
-                && (LyricsSource.CACHE.equals(cached.source) || hasProvider(providers, cached.source));
+        boolean cacheUsable = cacheUsable(cached, providers);
         boolean networkAllowed = !cacheUsable && durSec <= MAX_TRACK_SEC && !miss;
         // ネットワークのソースには同時に問い合わせ、結果は設定の順に見る
         Map<LyricsProvider, Pending> pending = null;

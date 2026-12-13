@@ -266,4 +266,68 @@ public class LyricsRepositoryTest {
         assertEquals(1, lrclib.calls);
         assertTrue(store.hasMiss(ID));
     }
+
+    // ---- resolveOffline: 曲が変わった直後に、待たずに決まる結果 ----
+
+    private LyricsRepository.Result offline(LyricsProvider... order) {
+        return LyricsRepository.resolveOffline(store, Arrays.asList(order), "a", "t", 100);
+    }
+
+    /** 決まったときは、resolve と同じ結果になる。 */
+    private void assertSameAsResolve(LyricsProvider... order) {
+        LyricsRepository.Result quick = offline(order);
+        LyricsRepository.Result full = resolve(order);
+        assertEquals(full.raw, quick.raw);
+        assertEquals(full.source, quick.source);
+        assertEquals(full.disabled, quick.disabled);
+    }
+
+    @Test
+    public void offlineUsesManualChoiceAndNoLyrics() {
+        store.writeManual(ID, "[00:01.00]mine");
+        assertSameAsResolve(local, lrclib);
+        store.markNoLyrics(ID);
+        assertTrue(offline(local, lrclib).disabled);
+        assertSameAsResolve(local, lrclib);
+    }
+
+    @Test
+    public void offlineUsesCacheWhenNetworkSourceComesFirst() {
+        store.writeCache(ID, "[00:01.00]net", LyricsSource.LRCLIB);
+        assertEquals("[00:01.00]net", offline(lrclib, local).raw);
+        assertSameAsResolve(lrclib, local);
+        assertEquals(0, lrclib.calls);
+    }
+
+    @Test
+    public void offlineWaitsWhenLocalFilesComeFirst() {
+        store.writeCache(ID, "[00:01.00]net", LyricsSource.LRCLIB);
+        assertNull(offline(local, lrclib));
+        local.raw = "[00:01.00]file";
+        assertEquals("[00:01.00]file", resolve(local, lrclib).raw);
+    }
+
+    @Test
+    public void offlineIgnoresCacheFromADisabledSource() {
+        store.writeCache(ID, "[00:01.00]net", LyricsSource.LRCLIB);
+        Fake kugou = new Fake(LyricsSource.KUGOU);
+        assertNull(offline(kugou));
+    }
+
+    @Test
+    public void offlineUsesPlayerAndLegacyCache() {
+        store.writeCache(ID, "[00:01.00]player", LyricsSource.PLAYER);
+        assertSameAsResolve(local, lrclib);
+        store.writeCache(ID, "[00:01.00]v05", LyricsSource.CACHE);
+        assertSameAsResolve(lrclib, local);
+        assertNull(offline(local, lrclib));
+    }
+
+    @Test
+    public void offlineHasNothingWithoutStoredLyrics() {
+        assertNull(offline(lrclib, local));
+        assertNull(offline());
+        store.writeCache(ID, "[00:01.00]old file", LyricsSource.LOCAL);
+        assertNull(offline(lrclib, local));
+    }
 }
