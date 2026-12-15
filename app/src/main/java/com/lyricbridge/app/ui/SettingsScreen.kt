@@ -5,9 +5,11 @@ import android.net.Uri
 import android.provider.DocumentsContract
 import android.text.format.DateUtils
 import android.text.format.Formatter
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -20,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.KeyboardArrowDown
 import androidx.compose.material.icons.filled.KeyboardArrowUp
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -40,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,6 +52,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -65,15 +70,32 @@ import kotlinx.coroutines.withContext
 
 @Composable
 fun SettingsScreen(onBack: () -> Unit) {
-    AppScaffold(stringResource(R.string.settings_title), onBack) {
-        item { SourcesSection() }
-        item { TimingSection() }
-        item { PlayerTimingSection() }
-        item { AppsSection() }
-        item { NotificationSection() }
-        item { CacheSection() }
-        item { AdvancedSection() }
-        item { AboutSection() }
+    // 保存した歌詞の一覧は設定の上に重ねる（ScreenHost が重ねられるのは 1 枚だけ）
+    var library by rememberSaveable { mutableStateOf(false) }
+    // 一覧を閉じるたびに増やし、件数を読み直す
+    var libraryClosed by remember { mutableIntStateOf(0) }
+    Box {
+        // 一覧を開いている間は、下の設定を読み上げない（スクロール位置は残すので外さずに隠す）
+        Box(if (library) Modifier.clearAndSetSemantics {} else Modifier) {
+            AppScaffold(stringResource(R.string.settings_title), onBack) {
+                item { SourcesSection() }
+                item { TimingSection() }
+                item { PlayerTimingSection() }
+                item { AppsSection() }
+                item { NotificationSection() }
+                item { CacheSection(libraryClosed, onOpenLibrary = { library = true }) }
+                item { AdvancedSection() }
+                item { AboutSection() }
+            }
+        }
+        if (library) {
+            val close: () -> Unit = {
+                library = false
+                libraryClosed++
+            }
+            BackHandler(onBack = close)
+            LibraryScreen(onBack = close)
+        }
     }
 }
 
@@ -360,7 +382,7 @@ private fun RadioRow(selected: Boolean, title: String, desc: String?, onClick: (
 private enum class ClearTarget { Cache, Manual }
 
 @Composable
-private fun CacheSection() {
+private fun CacheSection(refresh: Int, onOpenLibrary: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { LyricsStore(ctx) }
@@ -372,9 +394,21 @@ private fun CacheSection() {
         cache = store.cacheStats()
         manual = store.manualStats()
     }
-    LaunchedEffect(Unit) { reload() }
+    LaunchedEffect(refresh) { reload() }
 
     Group(stringResource(R.string.cache_title)) {
+        Row(
+            Modifier.fillMaxWidth().clickable(onClick = onOpenLibrary).padding(RowPadding),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                stringResource(R.string.library_open),
+                style = MaterialTheme.typography.bodyLarge,
+                modifier = Modifier.weight(1f),
+            )
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = null)
+        }
+        GroupDivider()
         DeletableRow(
             stringResource(
                 R.string.cache_auto,

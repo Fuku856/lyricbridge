@@ -31,8 +31,8 @@ public final class LyricsRepository {
 
     /** 解決結果。raw が入るのは歌詞が見つかったときだけ。 */
     public static final class Result {
-        static final Result NOT_FOUND = new Result(null, "", false, false);
-        static final Result FAILED = new Result(null, "", false, true);
+        static final Result NOT_FOUND = new Result(null, "", false, false, false);
+        static final Result FAILED = new Result(null, "", false, true, false);
 
         public final String raw;
         public final String source;
@@ -40,16 +40,22 @@ public final class LyricsRepository {
         public final boolean disabled;
         /** 通信できず、あるかどうか分からない */
         public final boolean failed;
+        /**
+         * 途中までの保存済みの歌詞。いまはこれを出し、裏で resolve を呼んで全部そろった歌詞を探し直す
+         * （resolveOffline だけが立てる）。
+         */
+        public final boolean recheck;
 
-        private Result(String raw, String source, boolean disabled, boolean failed) {
+        private Result(String raw, String source, boolean disabled, boolean failed, boolean recheck) {
             this.raw = raw;
             this.source = source;
             this.disabled = disabled;
             this.failed = failed;
+            this.recheck = recheck;
         }
 
         static Result found(String raw, String source) {
-            return new Result(raw, source, false, false);
+            return new Result(raw, source, false, false, false);
         }
     }
 
@@ -133,7 +139,7 @@ public final class LyricsRepository {
         String id = LyricsStore.trackId(artist, title, durSec);
         LyricsStore.Entry manual = store.readManual(id);
         if (manual != null) {
-            return new Result(manual.raw, LyricsSource.MANUAL, manual.disabled, false);
+            return new Result(manual.raw, LyricsSource.MANUAL, manual.disabled, false, false);
         }
         LyricsStore.Entry cached = store.readCache(id);
         if (cached != null && LyricsSource.PLAYER.equals(cached.source)) {
@@ -142,11 +148,13 @@ public final class LyricsRepository {
         // resolve は先頭から順に見て、端末内のファイルより後ろで初めて保存済みの歌詞を使う。
         // 先頭が端末内のファイルなら、そちらで見つかるかもしれないので決められない
         if (providers.isEmpty() || LyricsSource.LOCAL.equals(providers.get(0).id())
-                || !cacheUsable(cached, providers)
-                || needsRecheck(store, id, cached, durSec, missKey(providers))) {
+                || !cacheUsable(cached, providers)) {
             return null;
         }
-        return Result.found(cached.raw, cached.source);
+        // 途中までの歌詞は、探し直しを待たずに出す（ソースが遅いと、保存済みなのに長く何も出ない）。
+        // resolve がもっと先まである歌詞を見つけたら差し替える
+        boolean recheck = needsRecheck(store, id, cached, durSec, missKey(providers));
+        return new Result(cached.raw, cached.source, false, false, recheck);
     }
 
     /**
@@ -173,7 +181,7 @@ public final class LyricsRepository {
         String id = LyricsStore.trackId(artist, title, durSec);
         LyricsStore.Entry manual = store.readManual(id);
         if (manual != null) {
-            return new Result(manual.raw, LyricsSource.MANUAL, manual.disabled, false);
+            return new Result(manual.raw, LyricsSource.MANUAL, manual.disabled, false, false);
         }
         LyricsStore.Entry cached = store.readCache(id);
         if (cached != null && LyricsSource.PLAYER.equals(cached.source)) {
@@ -233,7 +241,7 @@ public final class LyricsRepository {
                         return Result.FAILED;
                     }
                     if (l.kind == Lookup.Kind.FOUND && !l.partial && !Lrc.endsEarly(l.raw, durSec)) {
-                        store.writeCache(id, l.raw, p.id());
+                        store.writeCache(id, l.raw, p.id(), new LyricsStore.Track(artist, title, durSec));
                         return Result.found(l.raw, p.id());
                     }
                     if (l.kind == Lookup.Kind.FOUND) {
@@ -267,7 +275,8 @@ public final class LyricsRepository {
         }
         if (partial != null && !token.isCancelled()) {
             // 調べきれなかったソースがあれば、次に再生したときにもう一度探す（印は残し、調べたソースは空にする）
-            store.writePartialCache(id, partial.raw, partialSource, failed ? "" : missKey);
+            store.writePartialCache(id, partial.raw, partialSource, failed ? "" : missKey,
+                    new LyricsStore.Track(artist, title, durSec));
             return Result.found(partial.raw, partialSource);
         }
         if (asked && !failed && !token.isCancelled()) {

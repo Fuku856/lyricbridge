@@ -74,6 +74,9 @@ private data class TrackRef(val id: String, val title: String, val artist: Strin
     /** 検索語がこの曲のままなら、アーティストと曲名を分けて渡す（LyricsPlus は両方が要る）。 */
     fun hintFor(q: String): LyricsProvider.Track? =
         if (q == query.trim()) LyricsProvider.Track(artist, title, durationMs / 1000) else null
+
+    /** 保存済みの一覧に出す曲名。 */
+    fun toStored(): LyricsStore.Track = LyricsStore.Track(artist, title, durationMs / 1000)
 }
 
 private fun ServiceState.toTrackRef(): TrackRef? =
@@ -201,8 +204,8 @@ fun SearchScreen(onBack: () -> Unit) {
                         canUse = target != null,
                         onToggle = { expanded = if (expanded == i) null else i },
                         onUse = {
-                            target?.id?.let { id ->
-                                apply(id, { repo.store().writeManual(id, c.syncedLyrics) }, R.string.search_applied)
+                            target?.let { t ->
+                                apply(t.id, { repo.store().writeManual(t.id, c.syncedLyrics, t.toStored()) }, R.string.search_applied)
                             }
                         },
                     )
@@ -299,7 +302,7 @@ private fun TargetTrackHeader(
                 }
                 if (manual?.disabled != true) {
                     FilledTonalButton(onClick = {
-                        apply(id, { repo.store().markNoLyrics(id) }, R.string.search_marked_none)
+                        apply(id, { repo.store().markNoLyrics(id, target.toStored()) }, R.string.search_marked_none)
                     }) { Text(stringResource(R.string.action_mark_no_lyrics)) }
                 }
             }

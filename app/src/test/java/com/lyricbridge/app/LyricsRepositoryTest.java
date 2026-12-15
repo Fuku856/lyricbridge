@@ -2,6 +2,7 @@ package com.lyricbridge.app;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
@@ -324,8 +325,10 @@ public class LyricsRepositoryTest {
         // 調べたばかりなので、次はネットワークに問い合わせない
         assertEquals(HALF, resolveSong(local, lrclib, kugou).raw);
         assertEquals(1, lrclib.calls);
-        assertEquals(HALF, LyricsRepository.resolveOffline(store,
-                Arrays.<LyricsProvider>asList(lrclib, kugou), "a", "t", SONG_SEC).raw);
+        LyricsRepository.Result quick = LyricsRepository.resolveOffline(store,
+                Arrays.<LyricsProvider>asList(lrclib, kugou), "a", "t", SONG_SEC);
+        assertEquals(HALF, quick.raw);
+        assertFalse(quick.recheck);
     }
 
     @Test
@@ -334,7 +337,8 @@ public class LyricsRepositoryTest {
         resolveSong(local, lrclib);
         Fake kugou = new Fake(LyricsSource.KUGOU);
         kugou.raw = FULL;
-        assertNull(LyricsRepository.resolveOffline(store,
+        // 探し直す間も、途中までの歌詞をすぐに出す
+        assertRecheck(LyricsRepository.resolveOffline(store,
                 Arrays.<LyricsProvider>asList(lrclib, kugou), "a", "t", SONG_SEC));
         assertEquals(FULL, resolveSong(local, lrclib, kugou).raw);
         assertFalse(store.isPartial(SONG_ID));
@@ -344,7 +348,7 @@ public class LyricsRepositoryTest {
     public void partialCacheFromBeforeTheCheckIsLookedUpAgain() {
         // 判定を入れる前に保存した、前半だけの歌詞（印が無い）
         store.writeCache(SONG_ID, HALF, LyricsSource.LRCLIB);
-        assertNull(LyricsRepository.resolveOffline(store,
+        assertRecheck(LyricsRepository.resolveOffline(store,
                 Arrays.<LyricsProvider>asList(lrclib), "a", "t", SONG_SEC));
         lrclib.raw = FULL;
         assertEquals(FULL, resolveSong(local, lrclib).raw);
@@ -358,7 +362,7 @@ public class LyricsRepositoryTest {
         assertEquals(HALF, resolveSong(local, lrclib).raw);
         // 調べきれていないので、次も探し直す
         assertTrue(store.isPartial(SONG_ID));
-        assertNull(LyricsRepository.resolveOffline(store,
+        assertRecheck(LyricsRepository.resolveOffline(store,
                 Arrays.<LyricsProvider>asList(lrclib), "a", "t", SONG_SEC));
     }
 
@@ -375,7 +379,7 @@ public class LyricsRepositoryTest {
         assertEquals(HALF, r.raw);
         assertTrue("waited " + tookMs + " ms", tookMs < 3_000);
         // KuGou は間に合わなかっただけなので、次に再生したときに探し直す
-        assertNull(LyricsRepository.resolveOffline(store,
+        assertRecheck(LyricsRepository.resolveOffline(store,
                 Arrays.<LyricsProvider>asList(lrclib, kugou), "a", "t", SONG_SEC));
     }
 
@@ -409,11 +413,27 @@ public class LyricsRepositoryTest {
         assertEquals(HALF, resolveSong(local, lrclib).raw);
         assertTrue(store.isPartial(SONG_ID));
         // 次に再生したときに探し直す
-        assertNull(LyricsRepository.resolveOffline(store,
+        assertRecheck(LyricsRepository.resolveOffline(store,
                 Arrays.<LyricsProvider>asList(lrclib), "a", "t", SONG_SEC));
         lrclib.incomplete = false;
         lrclib.raw = FULL;
         assertEquals(FULL, resolveSong(local, lrclib).raw);
+    }
+
+    /** 途中までの保存済みの歌詞を、探し直しの印つきで返す。 */
+    private static void assertRecheck(LyricsRepository.Result quick) {
+        assertNotNull(quick);
+        assertEquals(HALF, quick.raw);
+        assertTrue(quick.recheck);
+    }
+
+    @Test
+    public void completeCacheNeedsNoRecheck() {
+        store.writeCache(SONG_ID, FULL, LyricsSource.LRCLIB);
+        LyricsRepository.Result quick = LyricsRepository.resolveOffline(store,
+                Arrays.<LyricsProvider>asList(lrclib), "a", "t", SONG_SEC);
+        assertEquals(FULL, quick.raw);
+        assertFalse(quick.recheck);
     }
 
     // ---- resolveOffline: 曲が変わった直後に、待たずに決まる結果 ----

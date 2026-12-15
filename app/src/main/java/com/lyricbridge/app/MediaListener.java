@@ -275,19 +275,27 @@ public class MediaListener extends NotificationListenerService
                         return;
                     }
                     applyLyrics(raw, LyricBridgeState.current().getSource(), baseNeedsHeader);
-                    lastIndex = Integer.MIN_VALUE;
-                    // まず曲名だけを公開し、少し待ってから新しい時刻の歌詞を出す
-                    blankLyrics = true;
-                    lastMetaSig = "";
-                    jumpGen++;
-                    forcePush = true;
+                    republishShownLyrics();
                 }
-                handler.removeCallbacks(showAfterBlank);
-                handler.postDelayed(showAfterBlank, OFFSET_BLANK_MS);
                 wake();
             });
         }
     };
+
+    /**
+     * 出している歌詞を替えたあと（タイミングの変更、探し直しで見つかった歌詞）、ロック画面に読み直させる。
+     * 同じ曲のままだと SystemUI は前の歌詞を使い続けるので、まず曲名だけを公開し、少し待ってから新しい歌詞を出す。
+     * synchronized(this) の中で呼ぶ。
+     */
+    private void republishShownLyrics() {
+        lastIndex = Integer.MIN_VALUE;
+        blankLyrics = true;
+        lastMetaSig = "";
+        jumpGen++;
+        forcePush = true;
+        handler.removeCallbacks(showAfterBlank);
+        handler.postDelayed(showAfterBlank, OFFSET_BLANK_MS);
+    }
 
     /** タイミング変更で空にしたロック画面へ、ずらした歌詞を出し直す。 */
     private final Runnable showAfterBlank = new Runnable() {
@@ -641,6 +649,10 @@ public class MediaListener extends NotificationListenerService
         handler.removeCallbacks(reapplyOffsetNow);
         handler.removeCallbacks(showAfterBlank);
         LyricBridgeState.setTrack(trackPkg, t, a, durLocal, trackId);
+        // 一覧に出す曲名の書き足しと、プレイヤーの歌詞の保存は、曲送りを待たせないよう裏で行う
+        final String id = trackId;
+        final LyricsStore.Track named = new LyricsStore.Track(a, t, durSec);
+        fetcher.execute(() -> safely("backfillTrack", () -> repo.store().backfillTrack(id, named)));
 
         // Если плеер сам отдаёт текст в метаданных (QQ Music, Kugou, NetEase и
         // другие через ucar.* / lyricInfo) - берём его сразу, без сети.
@@ -652,7 +664,9 @@ public class MediaListener extends NotificationListenerService
                 applyLyrics(fromPlayer, LyricsSource.PLAYER, false);
                 forcePush = true;
             }
-            repo.store().writeCache(trackId, fromPlayer, LyricsSource.PLAYER);
+            final String raw = fromPlayer;
+            fetcher.execute(() -> safely("writeCache",
+                    () -> repo.store().writeCache(id, raw, LyricsSource.PLAYER, named)));
             return;
         }
 
@@ -673,6 +687,10 @@ public class MediaListener extends NotificationListenerService
                     clearLyrics(LyricsStatus.DISABLED, LyricsSource.MANUAL);
                 }
                 forcePush = true;
+            }
+            if (quick.recheck) {
+                // 途中までの保存済みの歌詞。出したまま、裏で全部そろった歌詞を探し直す
+                fetchLyrics(a, t, durSec, 0, true);
             }
             return;
         }
@@ -703,12 +721,21 @@ public class MediaListener extends NotificationListenerService
      * @param attempt 何回目の探し直しか。最初は 0
      */
     private void fetchLyrics(final String fa, final String ft, final long fsec, final int attempt) {
+        fetchLyrics(fa, ft, fsec, attempt, false);
+    }
+
+    /**
+     * @param quiet 出している歌詞を残したまま探し直す。「検索中」にせず、違う歌詞が見つかったときだけ
+     *              差し替える。見つからない・通信できないときは、出している歌詞のまま（探し直しもしない）
+     */
+    private void fetchLyrics(final String fa, final String ft, final long fsec, final int attempt,
+                             final boolean quiet) {
         final int myGen;
         final FetchToken token = new FetchToken();
         synchronized (this) {
             myGen = cancelFetch();
             fetchToken = token;
-            if (attempt == 0) {
+            if (attempt == 0 && !quiet) {
                 lyricsStatus = LyricsStatus.SEARCHING;
                 LyricBridgeState.setLyrics(LyricsStatus.SEARCHING, "");
             }
@@ -727,7 +754,15 @@ public class MediaListener extends NotificationListenerService
                     if (myGen != fetchGen) {
                         return;
                     }
-                    if (r.raw != null) {
+                    if (quiet) {
+                        if (r.raw == null || Lrc.normalize(r.raw).equals(baseRaw)) {
+                            return;
+                        }
+                        applyLyrics(r.raw, r.source, true);
+                        if (lines != null) {
+                            republishShownLyrics();
+                        }
+                    } else if (r.raw != null) {
                         applyLyrics(r.raw, r.source, true);
                     } else if (r.disabled) {
                         clearLyrics(LyricsStatus.DISABLED, LyricsSource.MANUAL);
