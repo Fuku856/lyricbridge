@@ -1040,8 +1040,12 @@ public class MediaListener extends NotificationListenerService
     private boolean ensureProxy() {
         if (proxy != null) {
             if (proxy.isActive()) {
+                // プレイヤーや設定の切り替えを既存の代理セッションにも反映する
+                syncProxyTapIntent(false);
                 return false;
             }
+            // 休止中にプレイヤーや設定が変わっていても、有効化する前に差し替えておく
+            syncProxyTapIntent(false);
             proxy.setActive(true);
             lastMetaSig = "";
             return true;
@@ -1093,7 +1097,7 @@ public class MediaListener extends NotificationListenerService
             }
         });
         // ColorOS のロック画面やライブアラートは、このセッションの画面を開く
-        proxy.setSessionActivity(tapIntent());
+        syncProxyTapIntent(true);
         proxy.setActive(true);
         return true;
     }
@@ -1152,8 +1156,6 @@ public class MediaListener extends NotificationListenerService
         // маркером (см. dispTitle) - SystemUI видит "новую песню" и заново
         // инициализирует слой текста.
         push |= ensureProxy();
-        // プレイヤーや設定の切り替えを既存の代理セッションにも反映する
-        tapIntent();
         String head = line != null && !line.isEmpty() ? line : title;
         // タイミング変更の直後は、歌詞があっても一度曲名だけを出す（showAfterBlank 参照）
         boolean showLyrics = hasLyrics && !blankLyrics;
@@ -1546,13 +1548,20 @@ public class MediaListener extends NotificationListenerService
     }
 
     /**
-     * 代理セッション（メディア通知・ライブ通知）のタップ先。設定でプレイヤーを開くと選ばれていれば TapActivity が受け、
-     * タップした時点でプレイヤーの再生画面を開く（開けなければ起動画面、それも無理なら Lyric Bridge）。
+     * 代理セッション（メディア通知・ライブ通知）のタップ先を最新の状態に合わせる。
+     * 設定でプレイヤーを開くと選ばれていれば TapActivity が受け、タップした時点で
+     * プレイヤーの再生画面を開く（開けなければ起動画面、それも無理なら Lyric Bridge）。
+     *
+     * @param force 新規作成したセッションなど、tapKey が同じでも必ず渡し直したいとき true
      */
-    private PendingIntent tapIntent() {
+    private void syncProxyTapIntent(boolean force) {
+        if (proxy == null) {
+            return;
+        }
         ensureIntents();
         String key = currentTapKey();
-        if (tapIntent == null || !key.equals(tapKey)) {
+        boolean changed = tapIntent == null || !key.equals(tapKey);
+        if (changed) {
             tapKey = key;
             if (key.isEmpty()) {
                 tapIntent = openIntent;
@@ -1563,11 +1572,10 @@ public class MediaListener extends NotificationListenerService
                 tapIntent = PendingIntent.getActivity(this, 2, i,
                         PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
             }
-            if (proxy != null) {
-                proxy.setSessionActivity(tapIntent);
-            }
         }
-        return tapIntent;
+        if (changed || force) {
+            proxy.setSessionActivity(tapIntent);
+        }
     }
 
     private PendingIntent activityIntent(int requestCode, String screen) {
