@@ -65,6 +65,8 @@
     <string name="timing_title">Timing</string>
     <string name="timing_desc">+ shows the lyrics later, − shows them earlier. Saved for this song.</string>
     <string name="timing_global_note">All songs are also shifted by %1$s (Settings).</string>
+    <string name="timing_player_title">Timing for %1$s</string>
+    <string name="timing_player_desc">Applies to every song played in %1$s. Use it if lyrics from this app are always early or late (for example over Bluetooth).</string>
 
     <!-- Search -->
     <string name="search_title">Search lyrics</string>

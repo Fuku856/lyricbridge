@@ -63,6 +63,8 @@
     <string name="timing_title">Сдвиг текста</string>
     <string name="timing_desc">«+» показывает текст позже, «−» — раньше. Сохраняется для этой песни.</string>
     <string name="timing_global_note">Ко всем песням добавляется ещё %1$s (Настройки).</string>
+    <string name="timing_player_title">Сдвиг для %1$s</string>
+    <string name="timing_player_desc">Действует для всех песен в %1$s. Если текст из этого приложения всегда спешит или отстаёт (например, через Bluetooth).</string>
 
     <!-- Поиск -->
     <string name="search_title">Поиск текста</string>

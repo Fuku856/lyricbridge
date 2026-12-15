@@ -63,6 +63,8 @@
     <string name="timing_title">タイミング調整</string>
     <string name="timing_desc">＋で歌詞を遅く、−で早く表示します。この曲に保存されます。</string>
     <string name="timing_global_note">全曲共通の %1$s も加わります（設定で変更）。</string>
+    <string name="timing_player_title">%1$s のタイミング</string>
+    <string name="timing_player_desc">%1$s で再生する全曲に掛かります。このアプリでいつも歌詞が早い・遅いとき（Bluetooth など）に使います。</string>
 
     <!-- 検索 -->
     <string name="search_title">歌詞を検索</string>

@@ -15,6 +15,7 @@ object Prefs {
     private const val SEEN = "seen_pkgs"
     private const val GLOBAL_OFFSET = "global_offset_ms"
     private const val TRACK_OFFSET_PREFIX = "off_"
+    private const val PLAYER_OFFSET_PREFIX = "player_off_"
     private const val AUTOSTART_DONE = "autostart_done"
     private const val SOURCE_ORDER = "source_order"
     private const val SOURCE_DISABLED = "source_disabled"
@@ -83,6 +84,18 @@ object Prefs {
 
     // ---- タイミング補正 ----
 
+    /** 補正それぞれ（全体・プレイヤー・曲）の上限。画面のステッパーと同じ ±10 秒。 */
+    const val MAX_OFFSET_MS = 10_000
+
+    /** 歌詞に掛ける補正の合計。全体 + プレイヤー + 曲。 */
+    @JvmStatic
+    fun totalOffsetMs(globalMs: Int, playerMs: Int, trackMs: Int): Int = globalMs + playerMs + trackMs
+
+    /** 今の曲に掛ける補正の合計。[pkg] はプレイヤーのパッケージ名（不明なら空）。 */
+    @JvmStatic
+    fun offsetFor(ctx: Context, pkg: String, trackId: String): Int =
+        totalOffsetMs(globalOffsetMs(ctx), playerOffsetMs(ctx, pkg), trackOffsetMs(ctx, trackId))
+
     @JvmStatic
     fun globalOffsetMs(ctx: Context): Int = sp(ctx).getInt(GLOBAL_OFFSET, 0)
 
@@ -97,6 +110,23 @@ object Prefs {
     fun setTrackOffsetMs(ctx: Context, trackId: String, ms: Int) {
         val e = sp(ctx).edit()
         if (ms == 0) e.remove(TRACK_OFFSET_PREFIX + trackId) else e.putInt(TRACK_OFFSET_PREFIX + trackId, ms)
+        e.apply()
+    }
+
+    /**
+     * プレイヤーごとの補正。再生位置を音の出力の遅れを差し引かずに報告するプレイヤーがあり、
+     * ずれはプレイヤーごとに違うので、パッケージ名ごとに持つ。初期値は全プレイヤー 0。
+     */
+    @JvmStatic
+    fun playerOffsetMs(ctx: Context, pkg: String): Int =
+        if (pkg.isEmpty()) 0 else sp(ctx).getInt(PLAYER_OFFSET_PREFIX + pkg, 0)
+
+    @JvmStatic
+    fun setPlayerOffsetMs(ctx: Context, pkg: String, ms: Int) {
+        if (pkg.isEmpty()) return
+        val v = ms.coerceIn(-MAX_OFFSET_MS, MAX_OFFSET_MS)
+        val e = sp(ctx).edit()
+        if (v == 0) e.remove(PLAYER_OFFSET_PREFIX + pkg) else e.putInt(PLAYER_OFFSET_PREFIX + pkg, v)
         e.apply()
     }
 

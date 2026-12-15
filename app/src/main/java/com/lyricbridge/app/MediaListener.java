@@ -759,7 +759,9 @@ public class MediaListener extends NotificationListenerService
         raw = Lrc.normalize(raw);
         baseRaw = raw;
         baseNeedsHeader = needsHeader;
-        int offset = Prefs.globalOffsetMs(this) + Prefs.trackOffsetMs(this, trackId);
+        // Плеер берём из того же состояния, что и экран: иначе сдвиг в приложении разойдётся
+        String pkg = LyricBridgeState.current().getPlayerPackage();
+        int offset = Prefs.offsetFor(this, pkg, trackId);
         String shifted = Lrc.shift(raw, offset);
         List<Lrc.Line> parsed = Lrc.parse(shifted);
         if (needsHeader) {
