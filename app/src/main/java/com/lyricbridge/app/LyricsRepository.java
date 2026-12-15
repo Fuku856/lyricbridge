@@ -223,6 +223,9 @@ public final class LyricsRepository {
                         }
                         pending = startAll(providers, artist, title, durSec, token);
                         deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(FETCH_TIMEOUT_SEC);
+                        if (partial != null) {
+                            deadline = partialDeadline(deadline);
+                        }
                         asked = true;
                     }
                     Lookup l = pending.get(p).await(p.id(), deadline);
@@ -236,9 +239,15 @@ public final class LyricsRepository {
                     if (l.kind == Lookup.Kind.FOUND) {
                         // 途中まで。後ろのソースに全部そろった歌詞があればそちらを使う。
                         // 途中までどうしなら、先まであるほう
+                        if (partial == null) {
+                            deadline = partialDeadline(deadline);
+                        }
                         if (partial == null || Lrc.lastLyricMs(l.raw) > Lrc.lastLyricMs(partial.raw)) {
                             partial = l;
                             partialSource = p.id();
+                        }
+                        if (l.incomplete) {
+                            failed = true; // このソースは探しきれていない。「調べ終えた」と記録しない
                         }
                     } else if (l.kind == Lookup.Kind.ERROR) {
                         failed = true;
@@ -297,6 +306,18 @@ public final class LyricsRepository {
      * = 96 秒）より長くして、遅いだけのソースを「通信できない」にしない
      */
     private static final long FETCH_TIMEOUT_SEC = 100;
+
+    /**
+     * 途中までの歌詞が手元にあるとき、残りのソースを待つ上限。全部そろった歌詞を探すために、
+     * 遅いソース（KuGou は最長 96 秒）を待って歌詞を出さないままにはしない。間に合わなかったソースは
+     * 「通信できない」と同じ扱いで、次に再生したときに探し直す
+     */
+    static long partialWaitMs = 8_000;
+
+    /** 途中までの歌詞が見つかったあとの待ちの期限。 */
+    private static long partialDeadline(long deadline) {
+        return Math.min(deadline, System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(partialWaitMs));
+    }
 
     private static final ExecutorService FETCH_POOL = Executors.newCachedThreadPool(r -> {
         Thread t = new Thread(r, "LyricBridge-fetch");

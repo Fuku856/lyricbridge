@@ -114,8 +114,9 @@ public final class LyricsApi {
             return partial != null ? Lookup.partial(partial) : Lookup.NOT_FOUND;
         } catch (IOException e) {
             // つながらないときに残りも試すと、タイムアウトを待つだけになる。
-            // 途中までの歌詞が見つかっていれば、それを返す
-            return partial != null ? Lookup.partial(partial) : Lookup.ERROR;
+            // 途中までの歌詞が見つかっていれば、それを返す。全部そろった投稿が無いとは言えないので、
+            // 探しきれなかったことも伝える（リポジトリは「調べ終えた」と記録しない）
+            return partial != null ? Lookup.partialIncomplete(partial) : Lookup.ERROR;
         }
     }
 

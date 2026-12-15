@@ -31,11 +31,20 @@ public class LyricsRepositoryTest {
         store = new LyricsStore(tmp.getRoot());
     }
 
+    @org.junit.After
+    public void tearDown() {
+        LyricsRepository.partialWaitMs = PARTIAL_WAIT_MS;
+    }
+
+    private static final long PARTIAL_WAIT_MS = LyricsRepository.partialWaitMs;
+
     private static final class Fake implements LyricsProvider {
         final String id;
         String raw;
         /** 途中までしかない歌詞として返す */
         boolean partial;
+        /** 途中までの歌詞を返し、探しきれなかったと伝える */
+        boolean incomplete;
         boolean offline;
         long delayMs;
         /** 指定すると、ほかのソースと同時に走っていなければ ERROR を返す */
@@ -71,7 +80,7 @@ public class LyricsRepositoryTest {
                     return Lookup.ERROR;
                 }
             }
-            return offline ? Lookup.ERROR : Lookup.of(raw, partial);
+            return offline ? Lookup.ERROR : Lookup.of(raw, partial || incomplete, incomplete);
         }
 
         @Override
@@ -351,6 +360,60 @@ public class LyricsRepositoryTest {
         assertTrue(store.isPartial(SONG_ID));
         assertNull(LyricsRepository.resolveOffline(store,
                 Arrays.<LyricsProvider>asList(lrclib), "a", "t", SONG_SEC));
+    }
+
+    @Test
+    public void slowSourcesAreNotWaitedForOncePartialLyricsAreFound() {
+        LyricsRepository.partialWaitMs = 200;
+        Fake kugou = new Fake(LyricsSource.KUGOU);
+        kugou.raw = FULL;
+        kugou.delayMs = 5_000;
+        lrclib.raw = HALF;
+        long start = System.nanoTime();
+        LyricsRepository.Result r = resolveSong(local, lrclib, kugou);
+        long tookMs = (System.nanoTime() - start) / 1_000_000;
+        assertEquals(HALF, r.raw);
+        assertTrue("waited " + tookMs + " ms", tookMs < 3_000);
+        // KuGou は間に合わなかっただけなので、次に再生したときに探し直す
+        assertNull(LyricsRepository.resolveOffline(store,
+                Arrays.<LyricsProvider>asList(lrclib, kugou), "a", "t", SONG_SEC));
+    }
+
+    @Test
+    public void completeLyricsArrivingInTimeStillWin() {
+        LyricsRepository.partialWaitMs = 3_000;
+        Fake kugou = new Fake(LyricsSource.KUGOU);
+        kugou.raw = FULL;
+        kugou.delayMs = 300;
+        lrclib.raw = HALF;
+        assertEquals(FULL, resolveSong(local, lrclib, kugou).raw);
+    }
+
+    @Test
+    public void recheckingSavedPartialLyricsDoesNotWaitForSlowSources() {
+        LyricsRepository.partialWaitMs = 200;
+        store.writeCache(SONG_ID, HALF, LyricsSource.LRCLIB);
+        lrclib.delayMs = 5_000;
+        lrclib.raw = FULL;
+        long start = System.nanoTime();
+        LyricsRepository.Result r = resolveSong(local, lrclib);
+        long tookMs = (System.nanoTime() - start) / 1_000_000;
+        assertEquals(HALF, r.raw);
+        assertTrue("waited " + tookMs + " ms", tookMs < 3_000);
+    }
+
+    @Test
+    public void interruptedSearchIsNotRecordedAsChecked() {
+        lrclib.raw = HALF;
+        lrclib.incomplete = true; // 前半だけの投稿を見つけたあと、検索の途中で通信が切れた
+        assertEquals(HALF, resolveSong(local, lrclib).raw);
+        assertTrue(store.isPartial(SONG_ID));
+        // 次に再生したときに探し直す
+        assertNull(LyricsRepository.resolveOffline(store,
+                Arrays.<LyricsProvider>asList(lrclib), "a", "t", SONG_SEC));
+        lrclib.incomplete = false;
+        lrclib.raw = FULL;
+        assertEquals(FULL, resolveSong(local, lrclib).raw);
     }
 
     // ---- resolveOffline: 曲が変わった直後に、待たずに決まる結果 ----
