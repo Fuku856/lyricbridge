@@ -230,7 +230,7 @@ public final class LyricsRepository {
                         return Result.FAILED;
                     }
                     if (l.kind == Lookup.Kind.FOUND && !l.partial && !Lrc.endsEarly(l.raw, durSec)) {
-                        store.writeCache(id, l.raw, p.id());
+                        store.writeCache(id, l.raw, p.id(), new LyricsStore.Track(artist, title, durSec));
                         return Result.found(l.raw, p.id());
                     }
                     if (l.kind == Lookup.Kind.FOUND) {
@@ -258,7 +258,8 @@ public final class LyricsRepository {
         }
         if (partial != null && !token.isCancelled()) {
             // 調べきれなかったソースがあれば、次に再生したときにもう一度探す（印は残し、調べたソースは空にする）
-            store.writePartialCache(id, partial.raw, partialSource, failed ? "" : missKey);
+            store.writePartialCache(id, partial.raw, partialSource, failed ? "" : missKey,
+                    new LyricsStore.Track(artist, title, durSec));
             return Result.found(partial.raw, partialSource);
         }
         if (asked && !failed && !token.isCancelled()) {

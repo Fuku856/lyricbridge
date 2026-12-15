@@ -9,6 +9,11 @@ import java.io.FileOutputStream;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
 
 /**
  * 歌詞のディスク保存。
@@ -19,6 +24,9 @@ import java.nio.file.StandardCopyOption;
  *                        id.partial は「途中までの歌詞しか無かった」の記録で、中身と期限は id.miss と同じ
  * - files/lyrics_manual/ 手動で選んだ歌詞（id.lrc）と「歌詞なし」指定（id.none）。
  *                        自動キャッシュを消しても残る
+ *
+ * どちらのフォルダにも、一覧に曲名を出すための id.meta（アーティスト・曲名・秒数の 3 行）を置く。
+ * ID は曲名のハッシュで元に戻せないため。id.meta が無い古い歌詞は、LRC の [ti:] [ar:] から名前を探す。
  */
 public final class LyricsStore {
 
@@ -47,6 +55,48 @@ public final class LyricsStore {
         Stats(int count, long bytes) {
             this.count = count;
             this.bytes = bytes;
+        }
+    }
+
+    /** 一覧に出す曲名。 */
+    public static final class Track {
+        public final String artist;
+        public final String title;
+        public final long durSec;
+
+        public Track(String artist, String title, long durSec) {
+            this.artist = artist == null ? "" : artist;
+            this.title = title == null ? "" : title;
+            this.durSec = durSec;
+        }
+    }
+
+    /** 一覧の 1 行。 */
+    public static final class Item {
+        public final String id;
+        /** 曲名。分からなければ空。 */
+        public final String artist;
+        public final String title;
+        /** 0 なら不明。 */
+        public final long durSec;
+        public final String source;
+        public final long savedAtMs;
+        public final long bytes;
+        /** 「歌詞なし」の指定（手動のみ）。 */
+        public final boolean disabled;
+        /** 途中までの歌詞として保存したもの（自動のみ）。 */
+        public final boolean partial;
+
+        Item(String id, Track track, String source, long savedAtMs, long bytes, boolean disabled, boolean partial) {
+            this.id = id;
+            this.artist = track.artist;
+            this.title = track.title;
+            this.durSec = track.durSec;
+            this.source = source;
+            this.savedAtMs = savedAtMs;
+            this.bytes = bytes;
+            this.disabled = disabled;
+            this.partial = partial;
         }
     }
 
@@ -84,18 +134,30 @@ public final class LyricsStore {
     }
 
     public void writeManual(String id, String raw) {
+        writeManual(id, raw, null);
+    }
+
+    /** @param track 一覧に出す曲名。null なら残さない */
+    public void writeManual(String id, String raw, Track track) {
         new File(manualDir, id + ".none").delete();
         write(new File(manualDir, id + ".lrc"), raw);
+        writeMeta(manualDir, id, track);
     }
 
     public void markNoLyrics(String id) {
+        markNoLyrics(id, null);
+    }
+
+    public void markNoLyrics(String id, Track track) {
         new File(manualDir, id + ".lrc").delete();
         write(new File(manualDir, id + ".none"), "");
+        writeMeta(manualDir, id, track);
     }
 
     public void clearManual(String id) {
         new File(manualDir, id + ".lrc").delete();
         new File(manualDir, id + ".none").delete();
+        new File(manualDir, id + ".meta").delete();
     }
 
     // ---- 自動キャッシュ ----
@@ -115,6 +177,7 @@ public final class LyricsStore {
         new File(cacheDir, id + ".src").delete();
         new File(cacheDir, id + ".miss").delete();
         new File(cacheDir, id + ".partial").delete();
+        new File(cacheDir, id + ".meta").delete();
     }
 
     /** 最近調べて無かった曲か（どのソースで調べたかは問わない）。 */
@@ -146,8 +209,14 @@ public final class LyricsStore {
     }
 
     public void writeCache(String id, String raw, String source) {
+        writeCache(id, raw, source, null);
+    }
+
+    /** @param track 一覧に出す曲名。null なら残さない */
+    public void writeCache(String id, String raw, String source, Track track) {
         write(new File(cacheDir, id + ".lrc"), raw);
         write(new File(cacheDir, id + ".src"), source);
+        writeMeta(cacheDir, id, track);
         new File(cacheDir, id + ".miss").delete();
         new File(cacheDir, id + ".partial").delete();
     }
@@ -157,7 +226,11 @@ public final class LyricsStore {
      * id.partial に調べたソースの一覧を残し、{@link #MISS_TTL_MS} たつかソースが変われば探し直す。
      */
     public void writePartialCache(String id, String raw, String source, String sources) {
-        writeCache(id, raw, source);
+        writePartialCache(id, raw, source, sources, null);
+    }
+
+    public void writePartialCache(String id, String raw, String source, String sources, Track track) {
+        writeCache(id, raw, source, track);
         write(new File(cacheDir, id + ".partial"), sources);
     }
 
@@ -180,6 +253,20 @@ public final class LyricsStore {
 
     // ---- 管理 ----
 
+    /**
+     * 曲名を残す前に保存した歌詞に、曲名を書き足す（再生されたときに呼ぶ）。
+     * 既に曲名があれば何もしない。
+     */
+    public void backfillTrack(String id, Track track) {
+        if (new File(cacheDir, id + ".lrc").exists() && !new File(cacheDir, id + ".meta").exists()) {
+            writeMeta(cacheDir, id, track);
+        }
+        if ((new File(manualDir, id + ".lrc").exists() || new File(manualDir, id + ".none").exists())
+                && !new File(manualDir, id + ".meta").exists()) {
+            writeMeta(manualDir, id, track);
+        }
+    }
+
     public Stats cacheStats() {
         return stats(cacheDir, ".lrc");
     }
@@ -190,12 +277,91 @@ public final class LyricsStore {
         return new Stats(a.count + b.count, a.bytes + b.bytes);
     }
 
+    /** 自動で保存した歌詞の一覧。新しい順。ファイルを読むのでバックグラウンドで呼ぶ。 */
+    public List<Item> listCache() {
+        List<Item> out = new ArrayList<>();
+        for (String id : ids(cacheDir, ".lrc")) {
+            File lrc = new File(cacheDir, id + ".lrc");
+            String src = read(new File(cacheDir, id + ".src"));
+            out.add(new Item(id, track(cacheDir, id, lrc), src == null ? LyricsSource.CACHE : src.trim(),
+                    lrc.lastModified(), lrc.length(), false, isPartial(id)));
+        }
+        return sorted(out);
+    }
+
+    /** 手動で選んだ歌詞と「歌詞なし」の指定の一覧。新しい順。 */
+    public List<Item> listManual() {
+        List<Item> out = new ArrayList<>();
+        Set<String> ids = new LinkedHashSet<>(ids(manualDir, ".lrc"));
+        ids.addAll(ids(manualDir, ".none"));
+        for (String id : ids) {
+            File none = new File(manualDir, id + ".none");
+            boolean disabled = none.exists();
+            File f = disabled ? none : new File(manualDir, id + ".lrc");
+            out.add(new Item(id, track(manualDir, id, disabled ? null : f), LyricsSource.MANUAL,
+                    f.lastModified(), disabled ? 0 : f.length(), disabled, false));
+        }
+        return sorted(out);
+    }
+
     public void clearAllCache() {
         deleteChildren(cacheDir);
     }
 
     public void clearAllManual() {
         deleteChildren(manualDir);
+    }
+
+    private static void writeMeta(File dir, String id, Track track) {
+        if (track == null) {
+            return;
+        }
+        write(new File(dir, id + ".meta"),
+                oneLine(track.artist) + "\n" + oneLine(track.title) + "\n" + Math.max(0, track.durSec));
+    }
+
+    private static String oneLine(String s) {
+        return s.replace('\r', ' ').replace('\n', ' ');
+    }
+
+    /** id.meta の曲名。無ければ LRC のタグから。どちらも無ければ空の曲名。 */
+    private static Track track(File dir, String id, File lrc) {
+        String meta = read(new File(dir, id + ".meta"));
+        if (meta != null) {
+            String[] p = meta.split("\n", -1);
+            long dur = 0;
+            if (p.length > 2) {
+                try {
+                    dur = Long.parseLong(p[2].trim());
+                } catch (NumberFormatException ignored) {
+                    // 秒数だけ読めなくても名前は使う
+                }
+            }
+            return new Track(p[0], p.length > 1 ? p[1] : "", dur);
+        }
+        String raw = lrc == null ? null : read(lrc);
+        String title = Lrc.tag(raw, "ti");
+        String artist = Lrc.tag(raw, "ar");
+        return new Track(artist, title, 0);
+    }
+
+    private static List<String> ids(File dir, String suffix) {
+        List<String> out = new ArrayList<>();
+        File[] files = dir.listFiles();
+        if (files != null) {
+            for (File f : files) {
+                String n = f.getName();
+                if (n.endsWith(suffix)) {
+                    out.add(n.substring(0, n.length() - suffix.length()));
+                }
+            }
+        }
+        return out;
+    }
+
+    private static List<Item> sorted(List<Item> items) {
+        Collections.sort(items, (a, b) -> Long.compare(b.savedAtMs, a.savedAtMs));
+        return items;
     }
 
     private static Stats stats(File dir, String suffix) {

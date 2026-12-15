@@ -638,6 +638,7 @@ public class MediaListener extends NotificationListenerService
         handler.removeCallbacks(showAfterBlank);
         String pkg = controller != null ? controller.getPackageName() : "";
         LyricBridgeState.setTrack(pkg, t, a, durLocal, trackId);
+        repo.store().backfillTrack(trackId, new LyricsStore.Track(a, t, durSec));
 
         // Если плеер сам отдаёт текст в метаданных (QQ Music, Kugou, NetEase и
         // другие через ucar.* / lyricInfo) - берём его сразу, без сети.
@@ -649,7 +650,7 @@ public class MediaListener extends NotificationListenerService
                 applyLyrics(fromPlayer, LyricsSource.PLAYER, false);
                 forcePush = true;
             }
-            repo.store().writeCache(trackId, fromPlayer, LyricsSource.PLAYER);
+            repo.store().writeCache(trackId, fromPlayer, LyricsSource.PLAYER, new LyricsStore.Track(a, t, durSec));
             return;
         }
 
