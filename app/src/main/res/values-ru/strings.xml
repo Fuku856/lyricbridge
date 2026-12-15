@@ -63,6 +63,8 @@
     <string name="timing_title">Сдвиг текста</string>
     <string name="timing_desc">«+» показывает текст позже, «−» — раньше. Сохраняется для этой песни.</string>
     <string name="timing_global_note">Ко всем песням добавляется ещё %1$s (Настройки).</string>
+    <string name="timing_player_title">Сдвиг для %1$s</string>
+    <string name="timing_player_desc">Действует для всех песен в %1$s. Используйте, если в %1$s текст всегда спешит или отстаёт.</string>
 
     <!-- Поиск -->
     <string name="search_title">Поиск текста</string>
@@ -98,6 +100,10 @@
     <string name="local_scanning">%1$s · сканирование…</string>
     <string name="timing_global_title">Сдвиг для всех песен</string>
     <string name="timing_global_desc">Если на вашем устройстве текст всегда спешит или отстаёт. Прибавляется к сдвигу каждой песни.</string>
+    <string name="timing_players_title">Сдвиг по плеерам</string>
+    <string name="timing_players_desc">Задаётся в окне сдвига текста, пока играет плеер. Прибавляется к сдвигу для всех песен.</string>
+    <string name="timing_players_empty">Ни для одного плеера сдвиг не задан.</string>
+    <string name="cd_reset_player_timing">Сбросить сдвиг для %1$s</string>
     <string name="apps_title">Плееры</string>
     <string name="apps_desc">Выключите приложения, для которых текст не нужен (видео, подкасты…).</string>
     <string name="apps_empty">Плееры появятся здесь, когда что-нибудь сыграют.</string>

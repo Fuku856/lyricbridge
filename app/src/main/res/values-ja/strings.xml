@@ -63,6 +63,8 @@
     <string name="timing_title">タイミング調整</string>
     <string name="timing_desc">＋で歌詞を遅く、−で早く表示します。この曲に保存されます。</string>
     <string name="timing_global_note">全曲共通の %1$s も加わります（設定で変更）。</string>
+    <string name="timing_player_title">%1$s のタイミング</string>
+    <string name="timing_player_desc">%1$s で再生する全曲に掛かります。%1$s でいつも歌詞が早い・遅いときに使います。</string>
 
     <!-- 検索 -->
     <string name="search_title">歌詞を検索</string>
@@ -98,6 +100,10 @@
     <string name="local_scanning">%1$s · 読み込み中…</string>
     <string name="timing_global_title">全曲のタイミング</string>
     <string name="timing_global_desc">この端末でいつも歌詞が早い・遅いときに使います。曲ごとの調整に足されます。</string>
+    <string name="timing_players_title">プレイヤーごとのタイミング</string>
+    <string name="timing_players_desc">そのプレイヤーで再生中に、曲のタイミング調整から設定します。全曲のタイミングに足されます。</string>
+    <string name="timing_players_empty">プレイヤーごとの調整はありません。</string>
+    <string name="cd_reset_player_timing">%1$s のタイミングを元に戻す</string>
     <string name="apps_title">対象アプリ</string>
     <string name="apps_desc">歌詞を出したくないアプリ（動画・ポッドキャストなど）をオフにします。</string>
     <string name="apps_empty">アプリは何かを再生するとここに表示されます。</string>
