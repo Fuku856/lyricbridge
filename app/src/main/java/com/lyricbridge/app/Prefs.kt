@@ -49,7 +49,7 @@ object Prefs {
 
     // ---- 通知 ----
 
-    /** 通知をタップしたとき、Lyric Bridge ではなく再生中のアプリを開く。 */
+    /** メディア通知をタップしたとき、Lyric Bridge ではなく再生中のアプリを開く。 */
     @JvmStatic
     fun notifTapOpensPlayer(ctx: Context): Boolean = sp(ctx).getBoolean(NOTIF_TAP_PLAYER, false)
 
