@@ -379,6 +379,87 @@ public final class Lrc {
         return !parse(raw).isEmpty();
     }
 
+    /** 途中で終わっているとみなす判定は、これ以上の長さの曲だけにする（短い曲は前奏や後奏の比率が大きい）。 */
+    static final long PARTIAL_MIN_SONG_SEC = 120;
+    /** 最後の歌詞の行がこの割合より前なら、途中で終わっている（後奏が曲の半分を超える曲はまずない）。 */
+    static final double PARTIAL_END_RATIO = 0.5;
+    /** 時刻なしの歌詞と行の数を比べるのは、時刻なしの歌詞がこれ以上の行数のときだけ。 */
+    static final int PARTIAL_MIN_PLAIN_LINES = 8;
+    /** 同期歌詞の行の数が、時刻なしの歌詞のこの割合に満たなければ、途中までしか同期していない。 */
+    static final double PARTIAL_LINE_RATIO = 0.6;
+
+    /** 歌詞として数える行か。「♪」や「…」だけの行（間奏の印）は数えない。 */
+    static boolean isLyricText(String text) {
+        if (text == null) {
+            return false;
+        }
+        for (int k = 0; k < text.length(); k++) {
+            if (Character.isLetterOrDigit(text.charAt(k))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** 時刻付きの歌詞の行の数。1 行に時刻が複数あれば、時刻の数だけ数える（繰り返すサビ）。 */
+    static int lyricLineCount(String raw) {
+        int n = 0;
+        for (Line l : parse(raw)) {
+            if (isLyricText(l.text)) {
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** 最後の歌詞の行の時刻。歌詞の行がなければ -1。 */
+    static long lastLyricMs(String raw) {
+        long last = -1;
+        for (Line l : parse(raw)) {
+            if (isLyricText(l.text)) {
+                last = Math.max(last, l.timeMs);
+            }
+        }
+        return last;
+    }
+
+    /**
+     * 曲の途中で終わっている同期歌詞か（投稿者が前半だけ同期を付けたものなど）。
+     * 曲の長さが分かり、{@link #PARTIAL_MIN_SONG_SEC} 秒以上の曲だけ判定する。
+     * 最後の歌詞の行が曲の前半にあるなら途中で終わっている（2 分以上の曲なので、そのあと 1 分以上続く）。
+     */
+    public static boolean endsEarly(String raw, long durationSec) {
+        if (durationSec < PARTIAL_MIN_SONG_SEC) {
+            return false;
+        }
+        long last = lastLyricMs(raw);
+        long durMs = durationSec * 1000L;
+        return last >= 0 && last < durMs * PARTIAL_END_RATIO;
+    }
+
+    /**
+     * 同じ投稿の時刻なしの歌詞より、同期歌詞の行がずっと少ないか。
+     * 全文の時刻なし歌詞に、前半だけ時刻を付けた投稿を見分ける。
+     */
+    static boolean fewerLinesThanPlain(String synced, String plain) {
+        if (plain == null) {
+            return false;
+        }
+        int plainLines = 0;
+        for (String row : plain.split("\n")) {
+            if (isLyricText(row)) {
+                plainLines++;
+            }
+        }
+        return plainLines >= PARTIAL_MIN_PLAIN_LINES
+                && lyricLineCount(synced) < plainLines * PARTIAL_LINE_RATIO;
+    }
+
+    /** 途中までしかない同期歌詞か。plain は同じ投稿の時刻なしの歌詞（無ければ null）。 */
+    public static boolean looksPartial(String synced, String plain, long durationSec) {
+        return endsEarly(synced, durationSec) || fewerLinesThanPlain(synced, plain);
+    }
+
     /** [mm:ss.xx] — тот же вид, что у lrclib. */
     static String format(long ms) {
         long min = ms / 60000L;

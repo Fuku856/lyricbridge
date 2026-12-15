@@ -60,6 +60,8 @@ public final class LyricsApi {
         String a1 = TrackNames.primaryArtist(a);
         String t1 = TrackNames.cleanTitle(t);
 
+        // 途中までしかない歌詞。全部そろった歌詞がどこにも無かったときに使う
+        String partial = null;
         try {
             // 1. точное совпадение
             StringBuilder exact = new StringBuilder("https://lrclib.net/api/get?track_name=").append(enc(t));
@@ -73,9 +75,13 @@ public final class LyricsApi {
             if (body != null) {
                 String synced = jsonString(body, "syncedLyrics");
                 if (synced != null && !synced.trim().isEmpty()) {
-                    return Lookup.of(synced);
-                }
-                if (jsonTrue(body, "instrumental")) {
+                    // /api/get は 1 件しか返さず、それが前半だけ同期した投稿のことがある。
+                    // そのときは検索で同じ曲のほかの投稿を探す
+                    if (!Lrc.looksPartial(synced, jsonString(body, "plainLyrics"), durationSec)) {
+                        return Lookup.of(synced);
+                    }
+                    partial = synced;
+                } else if (jsonTrue(body, "instrumental")) {
                     return Lookup.NOT_FOUND; // 歌のない曲。ほかを探しても無い
                 }
             }
@@ -94,15 +100,23 @@ public final class LyricsApi {
                 if (token.isCancelled()) {
                     return Lookup.ERROR;
                 }
-                String best = pickBest(get(http, url), t, a, durationSec);
-                if (best != null) {
-                    return Lookup.of(best);
+                Choice best = choose(get(http, url), t, a, durationSec);
+                if (best == null) {
+                    continue;
+                }
+                if (!best.partial) {
+                    return Lookup.of(best.synced);
+                }
+                if (partial == null || Lrc.lastLyricMs(best.synced) > Lrc.lastLyricMs(partial)) {
+                    partial = best.synced;
                 }
             }
-            return Lookup.NOT_FOUND;
+            return partial != null ? Lookup.partial(partial) : Lookup.NOT_FOUND;
         } catch (IOException e) {
-            // つながらないときに残りも試すと、タイムアウトを待つだけになる
-            return Lookup.ERROR;
+            // つながらないときに残りも試すと、タイムアウトを待つだけになる。
+            // 途中までの歌詞が見つかっていれば、それを返す。全部そろった投稿が無いとは言えないので、
+            // 探しきれなかったことも伝える（リポジトリは「調べ終えた」と記録しない）
+            return partial != null ? Lookup.partialIncomplete(partial) : Lookup.ERROR;
         }
     }
 
@@ -232,9 +246,38 @@ public final class LyricsApi {
      * одноимённых треков и разных изданий.
      */
     static String pickBest(String body, String wantTitle, String wantArtist, long wantSec) {
+        Choice c = choose(body, wantTitle, wantArtist, wantSec);
+        return c == null ? null : c.synced;
+    }
+
+    /** 選んだ投稿。 */
+    static final class Choice {
+        final String synced;
+        /** 途中までしかない（{@link Lrc#looksPartial}） */
+        final boolean partial;
+
+        Choice(String synced, boolean partial) {
+            this.synced = synced;
+            this.partial = partial;
+        }
+    }
+
+    /**
+     * {@link #pickBest} と同じ条件で選ぶ。全部そろった歌詞を、途中までしかない歌詞より先にする。
+     * 前半だけ同期した投稿は、同じ曲で長さも合うので、そうしないと選ばれてしまう。
+     * 途中までの歌詞しか無ければ、いちばん先まである投稿を返す。
+     */
+    static Choice choose(String body, String wantTitle, String wantArtist, long wantSec) {
+        Choice complete = pickFrom(body, wantTitle, wantArtist, wantSec, false);
+        return complete != null ? complete : pickFrom(body, wantTitle, wantArtist, wantSec, true);
+    }
+
+    private static Choice pickFrom(String body, String wantTitle, String wantArtist, long wantSec,
+                                   boolean wantPartial) {
         List<String> objs = splitObjects(body);
         String best = null;
         long bestDiff = Long.MAX_VALUE;
+        long bestEnd = -1;
         for (String o : objs) {
             String synced = jsonString(o, "syncedLyrics");
             if (synced == null || synced.trim().isEmpty()) {
@@ -243,6 +286,11 @@ public final class LyricsApi {
             String trackName = jsonString(o, "trackName");
             String artistName = jsonString(o, "artistName");
             double dur = jsonNumber(o, "duration");
+            // 曲の長さはプレイヤーの値で見る。分からなければ投稿の値
+            long songSec = wantSec > 0 ? wantSec : (dur > 0 ? Math.round(dur) : 0L);
+            if (Lrc.looksPartial(synced, jsonString(o, "plainLyrics"), songSec) != wantPartial) {
+                continue;
+            }
 
             boolean sameTitle = TrackNames.titleMatches(trackName, wantTitle);
             boolean sameArtist = wantArtist != null && !wantArtist.isEmpty()
@@ -256,17 +304,16 @@ public final class LyricsApi {
             if (!sameTitle || !sameArtist || !durationOk) {
                 continue;
             }
-            if (wantSec > 0 && dur > 0) {
-                long diff = Math.abs(Math.round(dur) - wantSec);
-                if (diff < bestDiff) {
-                    bestDiff = diff;
-                    best = synced;
-                }
-            } else if (best == null) {
+            long diff = wantSec > 0 && dur > 0 ? Math.abs(Math.round(dur) - wantSec) : Long.MAX_VALUE - 1;
+            // 途中までの歌詞どうしなら、先まであるほうを取る
+            long end = wantPartial ? Lrc.lastLyricMs(synced) : 0L;
+            if (best == null || end > bestEnd || (end == bestEnd && diff < bestDiff)) {
+                bestDiff = diff;
+                bestEnd = end;
                 best = synced;
             }
         }
-        return best;
+        return best == null ? null : new Choice(best, wantPartial);
     }
 
     static boolean jsonTrue(String json, String key) {

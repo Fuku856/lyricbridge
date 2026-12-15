@@ -15,7 +15,8 @@ import java.nio.file.StandardCopyOption;
  *
  * - files/lyrics/        自動キャッシュ（id.lrc と取得元の id.src）。v0.5 と同じファイル名。
  *                        id.miss は「どのネットワークのソースにも無かった」の記録で、数日だけ有効。
- *                        中身は調べたソースの一覧で、ソースが変われば無効になる
+ *                        中身は調べたソースの一覧で、ソースが変われば無効になる。
+ *                        id.partial は「途中までの歌詞しか無かった」の記録で、中身と期限は id.miss と同じ
  * - files/lyrics_manual/ 手動で選んだ歌詞（id.lrc）と「歌詞なし」指定（id.none）。
  *                        自動キャッシュを消しても残る
  */
@@ -113,6 +114,7 @@ public final class LyricsStore {
         new File(cacheDir, id + ".lrc").delete();
         new File(cacheDir, id + ".src").delete();
         new File(cacheDir, id + ".miss").delete();
+        new File(cacheDir, id + ".partial").delete();
     }
 
     /** 最近調べて無かった曲か（どのソースで調べたかは問わない）。 */
@@ -147,6 +149,33 @@ public final class LyricsStore {
         write(new File(cacheDir, id + ".lrc"), raw);
         write(new File(cacheDir, id + ".src"), source);
         new File(cacheDir, id + ".miss").delete();
+        new File(cacheDir, id + ".partial").delete();
+    }
+
+    /**
+     * 途中までしかない歌詞を保存する（ほかに全部そろった歌詞が無かったとき）。
+     * id.partial に調べたソースの一覧を残し、{@link #MISS_TTL_MS} たつかソースが変われば探し直す。
+     */
+    public void writePartialCache(String id, String raw, String source, String sources) {
+        writeCache(id, raw, source);
+        write(new File(cacheDir, id + ".partial"), sources);
+    }
+
+    /** 保存済みの歌詞が、途中までしかないとして保存したものか。 */
+    public boolean isPartial(String id) {
+        return new File(cacheDir, id + ".partial").exists();
+    }
+
+    /** 途中までの歌詞を、同じソースの組み合わせで最近調べ直したか。 */
+    public boolean partialChecked(String id, String sources) {
+        File f = new File(cacheDir, id + ".partial");
+        long at = f.lastModified();
+        long age = System.currentTimeMillis() - at;
+        if (at <= 0 || age < 0 || age >= MISS_TTL_MS) {
+            return false;
+        }
+        String saved = read(f);
+        return saved != null && saved.trim().equals(sources);
     }
 
     // ---- 管理 ----
