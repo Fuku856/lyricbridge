@@ -66,7 +66,7 @@
     <string name="timing_desc">+ shows the lyrics later, − shows them earlier. Saved for this song.</string>
     <string name="timing_global_note">All songs are also shifted by %1$s (Settings).</string>
     <string name="timing_player_title">Timing for %1$s</string>
-    <string name="timing_player_desc">Applies to every song played in %1$s. Use it if lyrics from this app are always early or late (for example over Bluetooth).</string>
+    <string name="timing_player_desc">Applies to every song played in %1$s. Use it if lyrics in %1$s are always early or late.</string>
 
     <!-- Search -->
     <string name="search_title">Search lyrics</string>
@@ -102,6 +102,10 @@
     <string name="local_scanning">%1$s · scanning…</string>
     <string name="timing_global_title">Timing for all songs</string>
     <string name="timing_global_desc">Use this if lyrics are always early or late on your device. Added to each song\'s own timing.</string>
+    <string name="timing_players_title">Timing per player</string>
+    <string name="timing_players_desc">Set it from a song\'s timing while the player is playing. Added to the timing for all songs.</string>
+    <string name="timing_players_empty">No player has its own timing.</string>
+    <string name="cd_reset_player_timing">Reset timing for %1$s</string>
     <string name="apps_title">Players</string>
     <string name="apps_desc">Turn off apps whose audio should not get lyrics (videos, podcasts…).</string>
     <string name="apps_empty">Players appear here after they play something.</string>

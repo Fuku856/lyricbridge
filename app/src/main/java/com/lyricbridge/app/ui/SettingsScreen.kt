@@ -48,6 +48,8 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import com.lyricbridge.app.LastExit
@@ -66,6 +68,7 @@ fun SettingsScreen(onBack: () -> Unit) {
     AppScaffold(stringResource(R.string.settings_title), onBack) {
         item { SourcesSection() }
         item { TimingSection() }
+        item { PlayerTimingSection() }
         item { AppsSection() }
         item { NotificationSection() }
         item { CacheSection() }
@@ -215,6 +218,51 @@ private fun TimingSection() {
                 value = it
                 Prefs.setGlobalOffsetMs(ctx, it)
                 LyricBridgeState.hooks?.reapplyOffset()
+            }
+        }
+    }
+}
+
+/**
+ * 補正を入れたプレイヤーの一覧。プレイヤーの補正は再生中の曲のシートでしか変えられないので、
+ * ここで値を確かめ、0 に戻せるようにする。
+ */
+@Composable
+private fun PlayerTimingSection() {
+    val ctx = LocalContext.current
+    var offsets by remember { mutableStateOf(Prefs.playerOffsets(ctx)) }
+    // 名前の読み込みは重いので裏で行う
+    val rows by produceState<List<Pair<String, String>>?>(null, offsets) {
+        value = withContext(Dispatchers.IO) {
+            offsets.keys.map { it to ctx.appLabel(it) }.sortedBy { it.second.lowercase() }
+        }
+    }
+    Group(stringResource(R.string.timing_players_title), note = stringResource(R.string.timing_players_desc)) {
+        if (offsets.isEmpty()) {
+            Text(
+                stringResource(R.string.timing_players_empty),
+                style = MaterialTheme.typography.bodyMedium,
+                modifier = Modifier.padding(RowPadding),
+            )
+        }
+        rows?.filter { it.first in offsets }?.forEachIndexed { index, (pkg, label) ->
+            if (index > 0) GroupDivider()
+            Row(Modifier.fillMaxWidth().padding(RowPadding), verticalAlignment = Alignment.CenterVertically) {
+                RowText(
+                    label,
+                    stringResource(R.string.offset_value, formatOffset(offsets[pkg] ?: 0)),
+                    Modifier.weight(1f),
+                )
+                HSpace(16)
+                val cd = stringResource(R.string.cd_reset_player_timing, label)
+                TextButton(
+                    onClick = {
+                        Prefs.setPlayerOffsetMs(ctx, pkg, 0)
+                        offsets = Prefs.playerOffsets(ctx)
+                        LyricBridgeState.hooks?.reapplyOffset()
+                    },
+                    modifier = Modifier.semantics { contentDescription = cd },
+                ) { Text(stringResource(R.string.action_reset)) }
             }
         }
     }
