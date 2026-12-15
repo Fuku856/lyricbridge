@@ -142,10 +142,24 @@ public final class LyricsRepository {
         // resolve は先頭から順に見て、端末内のファイルより後ろで初めて保存済みの歌詞を使う。
         // 先頭が端末内のファイルなら、そちらで見つかるかもしれないので決められない
         if (providers.isEmpty() || LyricsSource.LOCAL.equals(providers.get(0).id())
-                || !cacheUsable(cached, providers)) {
+                || !cacheUsable(cached, providers)
+                || needsRecheck(store, id, cached, durSec, missKey(providers))) {
             return null;
         }
         return Result.found(cached.raw, cached.source);
+    }
+
+    /**
+     * 保存済みの歌詞が途中までしかなく、全部そろった歌詞を探し直す時期か。
+     * 印（id.partial）の無い途中までの歌詞は、この判定より前に保存されたもの。
+     */
+    private static boolean needsRecheck(LyricsStore store, String id, LyricsStore.Entry cached,
+                                        long durSec, String missKey) {
+        if (cached == null || cached.raw == null) {
+            return false;
+        }
+        boolean partial = store.isPartial(id) || Lrc.endsEarly(cached.raw, durSec);
+        return partial && !store.partialChecked(id, missKey);
     }
 
     /** 保存済みの歌詞は、取得元のソースが今も有効なときだけ使う（無効にしたソースの歌詞を出し続けない）。 */
@@ -172,6 +186,15 @@ public final class LyricsRepository {
         String missKey = missKey(providers);
         boolean miss = store.hasMiss(id, missKey);
         boolean cacheUsable = cacheUsable(cached, providers);
+        // 途中までしかない歌詞。全部そろった歌詞がどのソースにも無ければ、これを使う。
+        // 保存済みの歌詞が途中までなら、それを控えにして探し直す
+        Lookup partial = null;
+        String partialSource = null;
+        if (cacheUsable && needsRecheck(store, id, cached, durSec, missKey)) {
+            cacheUsable = false;
+            partial = Lookup.partial(cached.raw);
+            partialSource = cached.source;
+        }
         boolean networkAllowed = !cacheUsable && durSec <= MAX_TRACK_SEC && !miss;
         // ネットワークのソースには同時に問い合わせ、結果は設定の順に見る
         Map<LyricsProvider, Pending> pending = null;
@@ -206,11 +229,18 @@ public final class LyricsRepository {
                     if (token.isCancelled()) {
                         return Result.FAILED;
                     }
-                    if (l.kind == Lookup.Kind.FOUND) {
+                    if (l.kind == Lookup.Kind.FOUND && !l.partial && !Lrc.endsEarly(l.raw, durSec)) {
                         store.writeCache(id, l.raw, p.id());
                         return Result.found(l.raw, p.id());
                     }
-                    if (l.kind == Lookup.Kind.ERROR) {
+                    if (l.kind == Lookup.Kind.FOUND) {
+                        // 途中まで。後ろのソースに全部そろった歌詞があればそちらを使う。
+                        // 途中までどうしなら、先まであるほう
+                        if (partial == null || Lrc.lastLyricMs(l.raw) > Lrc.lastLyricMs(partial.raw)) {
+                            partial = l;
+                            partialSource = p.id();
+                        }
+                    } else if (l.kind == Lookup.Kind.ERROR) {
                         failed = true;
                     }
                 } catch (Throwable t) {
@@ -225,6 +255,11 @@ public final class LyricsRepository {
                     x.token.cancel();
                 }
             }
+        }
+        if (partial != null && !token.isCancelled()) {
+            // 調べきれなかったソースがあれば、次に再生したときにもう一度探す（印は残し、調べたソースは空にする）
+            store.writePartialCache(id, partial.raw, partialSource, failed ? "" : missKey);
+            return Result.found(partial.raw, partialSource);
         }
         if (asked && !failed && !token.isCancelled()) {
             store.markMiss(id, missKey);

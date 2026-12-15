@@ -22,7 +22,7 @@ final class LrclibProvider implements LyricsProvider {
         }
         // 中国系のソースから転載された歌詞は「作词 : 〇〇」の行を含むことがある
         String lrc = Lrc.stripCredits(l.raw, title, artist);
-        return lrc != null && Lrc.hasTimedText(lrc) ? Lookup.of(lrc) : Lookup.NOT_FOUND;
+        return lrc != null && Lrc.hasTimedText(lrc) ? Lookup.of(lrc, l.partial) : Lookup.NOT_FOUND;
     }
 
     @Override

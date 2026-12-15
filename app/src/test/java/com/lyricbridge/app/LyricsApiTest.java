@@ -1,6 +1,7 @@
 package com.lyricbridge.app;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.io.IOException;
@@ -15,7 +16,8 @@ import org.junit.Test;
 /** lrclib への問い合わせの流れ（通信は差し替え）。 */
 public class LyricsApiTest {
 
-    private static final String LRC = "[00:01.00]x";
+    /** 最後まである歌詞（曲は 200 秒） */
+    private static final String LRC = "[00:01.00]x\n[03:00.00]y";
     private static final LyricsApi.Reply MISS = new LyricsApi.Reply(404, "{}");
     private static final LyricsApi.Reply EMPTY = new LyricsApi.Reply(200, "[]");
 
@@ -37,7 +39,11 @@ public class LyricsApiTest {
 
     private static LyricsApi.Reply found(String track, String artist) {
         return new LyricsApi.Reply(200, "[{\"trackName\":\"" + track + "\",\"artistName\":\"" + artist
-                + "\",\"duration\":201.0,\"instrumental\":false,\"syncedLyrics\":\"" + LRC + "\"}]");
+                + "\",\"duration\":201.0,\"instrumental\":false,\"syncedLyrics\":\"" + json(LRC) + "\"}]");
+    }
+
+    private static String json(String s) {
+        return s.replace("\n", "\\n");
     }
 
     @Test
@@ -79,6 +85,41 @@ public class LyricsApiTest {
         Lookup l = fetch("Ado, 初音ミク", "Song (feat. X) - Remastered 2011");
         assertEquals(LRC, l.raw);
         assertTrue(urls.get(1), urls.get(1).endsWith("track_name=Song&artist_name=Ado"));
+    }
+
+    /** /api/get の答え（1 件）。1:10 で終わる、前半だけ同期した投稿 */
+    private static final LyricsApi.Reply HALF_EXACT = new LyricsApi.Reply(200,
+            "{\"trackName\":\"t\",\"artistName\":\"a\",\"duration\":200.0,\"instrumental\":false,"
+                    + "\"syncedLyrics\":\"[00:10.00]x\\n[01:10.00]half\"}");
+
+    @Test
+    public void partialExactMatchLooksForAFullEntry() {
+        replies.add(HALF_EXACT);
+        replies.add(found("t", "a"));
+        Lookup l = fetch("a", "t");
+        assertEquals(LRC, l.raw);
+        assertFalse(l.partial);
+        assertEquals(2, urls.size());
+    }
+
+    @Test
+    public void partialExactMatchIsKeptWhenNothingBetterExists() {
+        replies.add(HALF_EXACT);
+        replies.add(EMPTY);
+        replies.add(EMPTY);
+        replies.add(EMPTY);
+        Lookup l = fetch("a", "t");
+        assertEquals("[00:10.00]x\n[01:10.00]half", l.raw);
+        assertTrue(l.partial);
+        assertEquals(4, urls.size());
+    }
+
+    @Test
+    public void partialExactMatchIsKeptWhenTheSearchFails() {
+        replies.add(HALF_EXACT);
+        Lookup l = fetch("a", "t");
+        assertEquals(Lookup.Kind.FOUND, l.kind);
+        assertTrue(l.partial);
     }
 
     @Test

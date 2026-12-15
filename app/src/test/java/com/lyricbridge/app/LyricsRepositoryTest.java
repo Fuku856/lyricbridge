@@ -34,6 +34,8 @@ public class LyricsRepositoryTest {
     private static final class Fake implements LyricsProvider {
         final String id;
         String raw;
+        /** 途中までしかない歌詞として返す */
+        boolean partial;
         boolean offline;
         long delayMs;
         /** 指定すると、ほかのソースと同時に走っていなければ ERROR を返す */
@@ -69,7 +71,7 @@ public class LyricsRepositoryTest {
                     return Lookup.ERROR;
                 }
             }
-            return offline ? Lookup.ERROR : Lookup.of(raw);
+            return offline ? Lookup.ERROR : Lookup.of(raw, partial);
         }
 
         @Override
@@ -265,6 +267,90 @@ public class LyricsRepositoryTest {
         assertEquals(1, kugou.calls);
         assertEquals(1, lrclib.calls);
         assertTrue(store.hasMiss(ID));
+    }
+
+    // ---- 途中までしかない歌詞 ----
+
+    /** 途中までの判定を使う長さの曲（3 分 45 秒） */
+    private static final long SONG_SEC = 225;
+    private static final String SONG_ID = LyricsStore.trackId("a", "t", SONG_SEC);
+    /** 1:10 で終わる歌詞（前半だけ同期した投稿） */
+    private static final String HALF = "[00:15.00]one\n[01:10.00]last";
+    /** 最後まである歌詞 */
+    private static final String FULL = "[00:15.00]one\n[03:20.00]last";
+
+    private LyricsRepository.Result resolveSong(LyricsProvider... order) {
+        return LyricsRepository.resolve(store, Arrays.asList(order), "a", "t", SONG_SEC, new FetchToken());
+    }
+
+    @Test
+    public void completeLyricsFromALowerSourceBeatPartialOnes() {
+        Fake kugou = new Fake(LyricsSource.KUGOU);
+        lrclib.raw = "[00:15.00]half";
+        lrclib.partial = true; // 時刻なしの歌詞より行が少ない、と lrclib が判断した
+        kugou.raw = "[00:15.00]full";
+        LyricsRepository.Result r = resolve(local, lrclib, kugou);
+        assertEquals(LyricsSource.KUGOU, r.source);
+        assertFalse(store.isPartial(ID));
+    }
+
+    @Test
+    public void lyricsEndingInTheFirstHalfAreTreatedAsPartial() {
+        Fake kugou = new Fake(LyricsSource.KUGOU);
+        lrclib.raw = HALF; // ソースは途中までと言っていないが、曲の前半で終わっている
+        kugou.raw = FULL;
+        assertEquals(FULL, resolveSong(local, lrclib, kugou).raw);
+    }
+
+    @Test
+    public void partialLyricsAreUsedWhenNothingElseHasThem() {
+        Fake kugou = new Fake(LyricsSource.KUGOU);
+        kugou.raw = "[00:15.00]one";
+        kugou.partial = true;
+        lrclib.raw = HALF;
+        // 途中までどうしなら、先まであるほう
+        LyricsRepository.Result r = resolveSong(local, kugou, lrclib);
+        assertEquals(HALF, r.raw);
+        assertTrue(store.isPartial(SONG_ID));
+        // 調べたばかりなので、次はネットワークに問い合わせない
+        assertEquals(HALF, resolveSong(local, lrclib, kugou).raw);
+        assertEquals(1, lrclib.calls);
+        assertEquals(HALF, LyricsRepository.resolveOffline(store,
+                Arrays.<LyricsProvider>asList(lrclib, kugou), "a", "t", SONG_SEC).raw);
+    }
+
+    @Test
+    public void partialLyricsAreCheckedAgainWhenSourcesChange() {
+        lrclib.raw = HALF;
+        resolveSong(local, lrclib);
+        Fake kugou = new Fake(LyricsSource.KUGOU);
+        kugou.raw = FULL;
+        assertNull(LyricsRepository.resolveOffline(store,
+                Arrays.<LyricsProvider>asList(lrclib, kugou), "a", "t", SONG_SEC));
+        assertEquals(FULL, resolveSong(local, lrclib, kugou).raw);
+        assertFalse(store.isPartial(SONG_ID));
+    }
+
+    @Test
+    public void partialCacheFromBeforeTheCheckIsLookedUpAgain() {
+        // 判定を入れる前に保存した、前半だけの歌詞（印が無い）
+        store.writeCache(SONG_ID, HALF, LyricsSource.LRCLIB);
+        assertNull(LyricsRepository.resolveOffline(store,
+                Arrays.<LyricsProvider>asList(lrclib), "a", "t", SONG_SEC));
+        lrclib.raw = FULL;
+        assertEquals(FULL, resolveSong(local, lrclib).raw);
+        assertEquals(FULL, store.readCache(SONG_ID).raw);
+    }
+
+    @Test
+    public void partialCacheStaysWhenTheNetworkIsDown() {
+        store.writeCache(SONG_ID, HALF, LyricsSource.LRCLIB);
+        lrclib.offline = true;
+        assertEquals(HALF, resolveSong(local, lrclib).raw);
+        // 調べきれていないので、次も探し直す
+        assertTrue(store.isPartial(SONG_ID));
+        assertNull(LyricsRepository.resolveOffline(store,
+                Arrays.<LyricsProvider>asList(lrclib), "a", "t", SONG_SEC));
     }
 
     // ---- resolveOffline: 曲が変わった直後に、待たずに決まる結果 ----
