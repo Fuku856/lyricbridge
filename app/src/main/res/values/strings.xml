@@ -114,6 +114,7 @@
     <string name="library_tab_auto">Saved (%1$d)</string>
     <string name="library_tab_manual">Chosen by you (%1$d)</string>
     <string name="library_filter">Filter by title or artist</string>
+    <string name="library_filter_clear">Clear filter</string>
     <string name="library_empty_auto">No saved lyrics yet. Lyrics are saved when a song plays.</string>
     <string name="library_empty_manual">No lyrics chosen by hand. You can choose them in Search lyrics.</string>
     <string name="library_no_match">No matching songs</string>

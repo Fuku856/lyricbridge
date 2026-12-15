@@ -112,6 +112,7 @@
     <string name="library_tab_auto">Сохранённые (%1$d)</string>
     <string name="library_tab_manual">Выбранные вручную (%1$d)</string>
     <string name="library_filter">Фильтр по названию или исполнителю</string>
+    <string name="library_filter_clear">Очистить фильтр</string>
     <string name="library_empty_auto">Сохранённых текстов пока нет. Тексты сохраняются при воспроизведении.</string>
     <string name="library_empty_manual">Нет текстов, выбранных вручную. Их можно выбрать в «Поиск текста».</string>
     <string name="library_no_match">Ничего не найдено</string>

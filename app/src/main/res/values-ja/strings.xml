@@ -112,6 +112,7 @@
     <string name="library_tab_auto">保存済み（%1$d）</string>
     <string name="library_tab_manual">手動で選択（%1$d）</string>
     <string name="library_filter">曲名・アーティストで絞り込み</string>
+    <string name="library_filter_clear">絞り込みを消す</string>
     <string name="library_empty_auto">保存済みの歌詞はまだありません。曲を再生すると保存されます。</string>
     <string name="library_empty_manual">手動で選んだ歌詞はありません。「歌詞を検索」から選べます。</string>
     <string name="library_no_match">一致する曲がありません</string>

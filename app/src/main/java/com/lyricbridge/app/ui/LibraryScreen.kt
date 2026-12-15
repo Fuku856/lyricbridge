@@ -51,6 +51,7 @@ import com.lyricbridge.app.LyricsStore
 import com.lyricbridge.app.R
 import com.lyricbridge.app.ui.theme.card
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -79,17 +80,20 @@ fun LibraryScreen(onBack: () -> Unit) {
 
     fun delete(item: LyricsStore.Item, isManual: Boolean) {
         scope.launch {
-            withContext(Dispatchers.IO) {
-                if (isManual) {
-                    // 検索画面の「自動に戻す」と同じ。残った自動の歌詞に戻らず、探し直す
-                    store.clearManual(item.id)
-                    store.clearCache(item.id)
-                } else {
-                    store.clearCache(item.id)
+            // 消してすぐに一覧を閉じても、探し直しの依頼までは済ませる（閉じると scope が取り消される）
+            withContext(NonCancellable) {
+                withContext(Dispatchers.IO) {
+                    if (isManual) {
+                        // 検索画面の「自動に戻す」と同じ。残った自動の歌詞に戻らず、探し直す
+                        store.clearManual(item.id)
+                        store.clearCache(item.id)
+                    } else {
+                        store.clearCache(item.id)
+                    }
                 }
+                // 再生中の曲の手動指定を外したなら、すぐに探し直させる（自動の歌詞は表示中のものを使い続ける）
+                if (isManual && LyricBridgeState.current().trackId == item.id) LyricBridgeState.hooks?.reloadLyrics()
             }
-            // 再生中の曲の手動指定を外したなら、すぐに探し直させる（自動の歌詞は表示中のものを使い続ける）
-            if (isManual && LyricBridgeState.current().trackId == item.id) LyricBridgeState.hooks?.reloadLyrics()
             expanded = null
             version++
         }
@@ -122,7 +126,7 @@ fun LibraryScreen(onBack: () -> Unit) {
                 trailingIcon = {
                     if (filter.isNotEmpty()) {
                         IconButton(onClick = { filter = "" }) {
-                            Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.action_cancel))
+                            Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.library_filter_clear))
                         }
                     }
                 },
