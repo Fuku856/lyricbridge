@@ -346,7 +346,7 @@ private fun NotificationSection() {
         if (on == player) return
         player = on
         Prefs.setNotifTapOpensPlayer(ctx, on)
-        // 出ている通知のタップ先も差し替えさせる
+        // 代理セッション（メディア通知）のタップ先も差し替えさせる
         LyricBridgeState.hooks?.refreshSessions()
     }
     Group(stringResource(R.string.notif_tap_title)) {

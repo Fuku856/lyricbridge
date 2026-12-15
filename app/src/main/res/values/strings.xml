@@ -130,10 +130,10 @@
     <string name="library_playing">Playing</string>
     <string name="library_saved_at">Saved %1$s</string>
     <string name="library_confirm_revert">“%1$s” will go back to automatic search. The lyrics you chose will be removed.</string>
-    <string name="notif_tap_title">When you tap the notification</string>
+    <string name="notif_tap_title">When you tap the media notification</string>
     <string name="notif_tap_app">Open Lyric Bridge</string>
     <string name="notif_tap_player">Open the app that is playing</string>
-    <string name="notif_tap_player_desc">Opens the player\'s now-playing screen when it offers one. \"Search lyrics\" still opens Lyric Bridge.</string>
+    <string name="notif_tap_player_desc">Applies to the media (live) notification from Lyric Bridge, opening the player\'s now-playing screen when it offers one. The lyrics notification still opens Lyric Bridge.</string>
     <string name="advanced_title">Advanced</string>
     <string name="proxy_title">Publish lyrics as a media session</string>
     <string name="proxy_desc">This is what makes ColorOS show the lyrics. For debugging only.</string>

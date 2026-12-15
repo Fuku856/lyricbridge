@@ -129,7 +129,7 @@ public class MediaListener extends NotificationListenerService
     private long nextTick = -1;
     private PendingIntent openIntent;
     private PendingIntent searchIntent;
-    /** 通知と代理セッションのタップ先。tapKey が変わったときだけ作り直す。 */
+    /** 代理セッション（メディア通知・ライブ通知）のタップ先。tapKey が変わったときだけ作り直す。 */
     private PendingIntent tapIntent;
     private String tapKey = "";
     /** 再生が止まったので通知を消した。次に出すときは歌詞も読み直させる。 */
@@ -940,8 +940,7 @@ public class MediaListener extends NotificationListenerService
             }
             String head = notifHead(line);
             String sub = notifSub();
-            // タップ先の設定やプレイヤーが変わったら、同じ行でも出し直す
-            String sig = head + "\u0000" + sub + "\u0000" + currentTapKey();
+            String sig = head + "\u0000" + sub;
             if (idx != lastIndex || !posted || !sig.equals(lastNotifSig)) {
                 lastIndex = idx;
                 lastNotifSig = sig;
@@ -1153,6 +1152,8 @@ public class MediaListener extends NotificationListenerService
         // маркером (см. dispTitle) - SystemUI видит "новую песню" и заново
         // инициализирует слой текста.
         push |= ensureProxy();
+        // プレイヤーや設定の切り替えを既存の代理セッションにも反映する
+        tapIntent();
         String head = line != null && !line.isEmpty() ? line : title;
         // タイミング変更の直後は、歌詞があっても一度曲名だけを出す（showAfterBlank 参照）
         boolean showLyrics = hasLyrics && !blankLyrics;
@@ -1510,7 +1511,8 @@ public class MediaListener extends NotificationListenerService
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setShowWhen(false)
-                .setContentIntent(tapIntent())
+                // 歌詞の通知は常に Lyric Bridge を開く。タップ先の設定は代理セッション（メディア通知）だけ
+                .setContentIntent(openIntent)
                 .setVisibility(Notification.VISIBILITY_PUBLIC)
                 .setCategory(Notification.CATEGORY_TRANSPORT);
 
@@ -1544,7 +1546,7 @@ public class MediaListener extends NotificationListenerService
     }
 
     /**
-     * 通知と代理セッションのタップ先。設定でプレイヤーを開くと選ばれていれば TapActivity が受け、
+     * 代理セッション（メディア通知・ライブ通知）のタップ先。設定でプレイヤーを開くと選ばれていれば TapActivity が受け、
      * タップした時点でプレイヤーの再生画面を開く（開けなければ起動画面、それも無理なら Lyric Bridge）。
      */
     private PendingIntent tapIntent() {
