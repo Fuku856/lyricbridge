@@ -40,6 +40,7 @@ import androidx.compose.material.icons.outlined.WarningAmber
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -119,8 +120,8 @@ fun HomeScreen(onNavigate: (Screen) -> Unit) {
     var setup by remember { mutableStateOf(readSetup(ctx)) }
     var showOffset by remember { mutableStateOf(false) }
     // シートを閉じたときにも読み直す
-    val offsetMs = remember(state.trackId, showOffset) {
-        Prefs.globalOffsetMs(ctx) + Prefs.trackOffsetMs(ctx, state.trackId)
+    val offsetMs = remember(state.trackId, state.playerPackage, showOffset) {
+        Prefs.offsetFor(ctx, state.playerPackage, state.trackId)
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
@@ -605,16 +606,26 @@ private fun PreviewLine(text: String, style: TextStyle, color: Color) {
     )
 }
 
-/** 曲ごとのタイミング補正。変えるとすぐロック画面に反映する（連打はサービス側でまとめる）。 */
+/**
+ * 曲ごとと、今のプレイヤーごとのタイミング補正。変えるとすぐロック画面に反映する
+ * （連打はサービス側でまとめる）。
+ */
 @Composable
 private fun OffsetSheet(state: ServiceState, onDismiss: () -> Unit) {
     val ctx = LocalContext.current
     val trackId = state.trackId
+    val pkg = state.playerPackage
     var value by remember(trackId) { mutableIntStateOf(Prefs.trackOffsetMs(ctx, trackId)) }
+    var player by remember(pkg) { mutableIntStateOf(Prefs.playerOffsetMs(ctx, pkg)) }
     val global = Prefs.globalOffsetMs(ctx)
     val set: (Int) -> Unit = { v ->
         value = v
         Prefs.setTrackOffsetMs(ctx, trackId, v)
+        LyricBridgeState.hooks?.reapplyOffset()
+    }
+    val setPlayer: (Int) -> Unit = { v ->
+        player = v
+        Prefs.setPlayerOffsetMs(ctx, pkg, v)
         LyricBridgeState.hooks?.reapplyOffset()
     }
     ModalBottomSheet(onDismissRequest = onDismiss) {
@@ -624,9 +635,21 @@ private fun OffsetSheet(state: ServiceState, onDismiss: () -> Unit) {
         ) {
             Text(stringResource(R.string.timing_title), style = MaterialTheme.typography.titleLarge)
             Text(state.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            LinePreview(state, global + value)
+            LinePreview(state, Prefs.totalOffsetMs(global, player, value))
             Text(stringResource(R.string.timing_desc), style = MaterialTheme.typography.bodyMedium)
             OffsetStepper(value, set)
+            TextButton(onClick = { set(0) }, enabled = value != 0) { Text(stringResource(R.string.action_reset)) }
+            if (pkg.isNotEmpty()) {
+                // 名前が読めるまではパッケージ名で出す
+                val app = rememberAppLabel(pkg).ifEmpty { pkg }
+                HorizontalDivider()
+                Text(stringResource(R.string.timing_player_title, app), style = MaterialTheme.typography.titleSmall)
+                Text(stringResource(R.string.timing_player_desc, app), style = MaterialTheme.typography.bodyMedium)
+                OffsetStepper(player, setPlayer)
+                TextButton(onClick = { setPlayer(0) }, enabled = player != 0) {
+                    Text(stringResource(R.string.action_reset))
+                }
+            }
             if (global != 0) {
                 Text(
                     stringResource(R.string.timing_global_note, stringResource(R.string.offset_value, formatOffset(global))),
@@ -634,7 +657,6 @@ private fun OffsetSheet(state: ServiceState, onDismiss: () -> Unit) {
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            TextButton(onClick = { set(0) }, enabled = value != 0) { Text(stringResource(R.string.action_reset)) }
         }
     }
 }

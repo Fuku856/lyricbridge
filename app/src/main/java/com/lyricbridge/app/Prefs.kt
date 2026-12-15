@@ -15,6 +15,7 @@ object Prefs {
     private const val SEEN = "seen_pkgs"
     private const val GLOBAL_OFFSET = "global_offset_ms"
     private const val TRACK_OFFSET_PREFIX = "off_"
+    private const val PLAYER_OFFSET_PREFIX = "player_off_"
     private const val AUTOSTART_DONE = "autostart_done"
     private const val SOURCE_ORDER = "source_order"
     private const val SOURCE_DISABLED = "source_disabled"
@@ -83,6 +84,50 @@ object Prefs {
 
     // ---- タイミング補正 ----
 
+    /** 補正それぞれ（全体・プレイヤー・曲）の上限。画面のステッパーと同じ ±10 秒。 */
+    const val MAX_OFFSET_MS = 10_000
+
+    /** 整数を読み書きする先。SharedPreferences の代わりに単体テストでも使えるようにしてある。 */
+    interface IntStore {
+        fun getInt(key: String, def: Int): Int
+        fun putInt(key: String, value: Int)
+        fun remove(key: String)
+    }
+
+    private fun store(ctx: Context): IntStore {
+        val p = sp(ctx)
+        return object : IntStore {
+            override fun getInt(key: String, def: Int) = p.getInt(key, def)
+            override fun putInt(key: String, value: Int) = p.edit().putInt(key, value).apply()
+            override fun remove(key: String) = p.edit().remove(key).apply()
+        }
+    }
+
+    @JvmStatic
+    fun clampOffsetMs(ms: Int): Int = ms.coerceIn(-MAX_OFFSET_MS, MAX_OFFSET_MS)
+
+    /** 歌詞に掛ける補正の合計。全体 + プレイヤー + 曲。 */
+    @JvmStatic
+    fun totalOffsetMs(globalMs: Int, playerMs: Int, trackMs: Int): Int = globalMs + playerMs + trackMs
+
+    @JvmStatic
+    fun trackOffsetKey(trackId: String): String = TRACK_OFFSET_PREFIX + trackId
+
+    /** プレイヤーの補正の保存キー。パッケージ名が分からなければ null（補正なし）。 */
+    @JvmStatic
+    fun playerOffsetKey(pkg: String): String? = if (pkg.isEmpty()) null else PLAYER_OFFSET_PREFIX + pkg
+
+    /** 今の曲に掛ける補正の合計。[pkg] はプレイヤーのパッケージ名（不明なら空）。 */
+    @JvmStatic
+    fun offsetFor(ctx: Context, pkg: String, trackId: String): Int = offsetFrom(store(ctx), pkg, trackId)
+
+    @JvmStatic
+    fun offsetFrom(st: IntStore, pkg: String, trackId: String): Int = totalOffsetMs(
+        st.getInt(GLOBAL_OFFSET, 0),
+        readPlayerOffset(st, pkg),
+        st.getInt(trackOffsetKey(trackId), 0),
+    )
+
     @JvmStatic
     fun globalOffsetMs(ctx: Context): Int = sp(ctx).getInt(GLOBAL_OFFSET, 0)
 
@@ -91,13 +136,53 @@ object Prefs {
 
     @JvmStatic
     fun trackOffsetMs(ctx: Context, trackId: String): Int =
-        sp(ctx).getInt(TRACK_OFFSET_PREFIX + trackId, 0)
+        sp(ctx).getInt(trackOffsetKey(trackId), 0)
 
     @JvmStatic
     fun setTrackOffsetMs(ctx: Context, trackId: String, ms: Int) {
         val e = sp(ctx).edit()
-        if (ms == 0) e.remove(TRACK_OFFSET_PREFIX + trackId) else e.putInt(TRACK_OFFSET_PREFIX + trackId, ms)
+        if (ms == 0) e.remove(trackOffsetKey(trackId)) else e.putInt(trackOffsetKey(trackId), ms)
         e.apply()
+    }
+
+    /**
+     * プレイヤーごとの補正。再生位置を音の出力の遅れを差し引かずに報告するプレイヤーがあり、
+     * ずれはプレイヤーごとに違うので、パッケージ名ごとに持つ。初期値は全プレイヤー 0。
+     */
+    @JvmStatic
+    fun playerOffsetMs(ctx: Context, pkg: String): Int = readPlayerOffset(store(ctx), pkg)
+
+    @JvmStatic
+    fun setPlayerOffsetMs(ctx: Context, pkg: String, ms: Int) = writePlayerOffset(store(ctx), pkg, ms)
+
+    @JvmStatic
+    fun readPlayerOffset(st: IntStore, pkg: String): Int {
+        val key = playerOffsetKey(pkg) ?: return 0
+        return st.getInt(key, 0)
+    }
+
+    /** ±10 秒で切って保存する。0 ならキーを消す。パッケージ名が空なら何もしない。 */
+    @JvmStatic
+    fun writePlayerOffset(st: IntStore, pkg: String, ms: Int) {
+        val key = playerOffsetKey(pkg) ?: return
+        val v = clampOffsetMs(ms)
+        if (v == 0) st.remove(key) else st.putInt(key, v)
+    }
+
+    /** 補正を入れたプレイヤー（パッケージ名 → ms）。設定画面の一覧用。 */
+    @JvmStatic
+    fun playerOffsets(ctx: Context): Map<String, Int> = playerOffsetsIn(sp(ctx).all)
+
+    /** 保存されている値のうち、プレイヤーの補正（0 以外）だけを取り出す。 */
+    @JvmStatic
+    fun playerOffsetsIn(all: Map<String, *>): Map<String, Int> {
+        val out = LinkedHashMap<String, Int>()
+        for ((k, v) in all) {
+            if (!k.startsWith(PLAYER_OFFSET_PREFIX) || v !is Int || v == 0) continue
+            val pkg = k.substring(PLAYER_OFFSET_PREFIX.length)
+            if (pkg.isNotEmpty()) out[pkg] = v
+        }
+        return out
     }
 
     // ---- セットアップ ----

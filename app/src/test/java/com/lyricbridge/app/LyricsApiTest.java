@@ -111,6 +111,8 @@ public class LyricsApiTest {
         Lookup l = fetch("a", "t");
         assertEquals("[00:10.00]x\n[01:10.00]half", l.raw);
         assertTrue(l.partial);
+        // 検索を最後まで終えたので、探しきれなかったとは言わない
+        assertFalse(l.incomplete);
         assertEquals(4, urls.size());
     }
 
@@ -120,6 +122,8 @@ public class LyricsApiTest {
         Lookup l = fetch("a", "t");
         assertEquals(Lookup.Kind.FOUND, l.kind);
         assertTrue(l.partial);
+        // 検索で全部そろった投稿が見つかったかもしれない。「調べ終えた」にさせない
+        assertTrue(l.incomplete);
     }
 
     @Test

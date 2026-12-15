@@ -79,6 +79,8 @@ public class MediaListener extends NotificationListenerService
     /** 先頭に [00:00.00] 曲名 を足すか（プレイヤー由来の歌詞には足さない＝v0.5 と同じ） */
     private volatile boolean baseNeedsHeader;
     private volatile String trackId = "";
+    /** Пакет плеера, который играет [trackId]. По нему выбирается сдвиг плеера. */
+    private volatile String trackPkg = "";
     private volatile LyricsStatus lyricsStatus = LyricsStatus.IDLE;
     private String lastNotifSig = "";
 
@@ -565,6 +567,7 @@ public class MediaListener extends NotificationListenerService
             artist = "";
             trackKey = "";
             trackId = "";
+            trackPkg = "";
             lyricsStatus = LyricsStatus.IDLE;
         }
         LyricBridgeState.clearTrack();
@@ -634,6 +637,7 @@ public class MediaListener extends NotificationListenerService
             seekPos = -1;
             durMs = durLocal;
             trackId = LyricsStore.trackId(a, t, durSec);
+            trackPkg = controller != null ? controller.getPackageName() : "";
             lines = null;
             lrcRaw = null;
             baseRaw = null;
@@ -644,8 +648,7 @@ public class MediaListener extends NotificationListenerService
         }
         handler.removeCallbacks(reapplyOffsetNow);
         handler.removeCallbacks(showAfterBlank);
-        String pkg = controller != null ? controller.getPackageName() : "";
-        LyricBridgeState.setTrack(pkg, t, a, durLocal, trackId);
+        LyricBridgeState.setTrack(trackPkg, t, a, durLocal, trackId);
         // 一覧に出す曲名の書き足しと、プレイヤーの歌詞の保存は、曲送りを待たせないよう裏で行う
         final String id = trackId;
         final LyricsStore.Track named = new LyricsStore.Track(a, t, durSec);
@@ -794,7 +797,7 @@ public class MediaListener extends NotificationListenerService
         raw = Lrc.normalize(raw);
         baseRaw = raw;
         baseNeedsHeader = needsHeader;
-        int offset = Prefs.globalOffsetMs(this) + Prefs.trackOffsetMs(this, trackId);
+        int offset = Prefs.offsetFor(this, trackPkg, trackId);
         String shifted = Lrc.shift(raw, offset);
         List<Lrc.Line> parsed = Lrc.parse(shifted);
         if (needsHeader) {
