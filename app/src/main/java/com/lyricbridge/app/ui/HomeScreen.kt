@@ -119,8 +119,8 @@ fun HomeScreen(onNavigate: (Screen) -> Unit) {
     val ctx = LocalContext.current
     val state by LyricBridgeState.state.collectAsStateWithLifecycle()
     var setup by remember { mutableStateOf(readSetup(ctx)) }
-    // コントロールパネルのタイルでも切り替わるので、戻ってくるたびに読み直す
-    var enabled by remember { mutableStateOf(Prefs.serviceEnabled(ctx)) }
+    // コントロールパネルのタイルでも切り替わる。パネルを下ろしても画面は止まらないので、変化を見ておく
+    val enabled by Prefs.serviceEnabledFlow(ctx).collectAsStateWithLifecycle()
     var showOffset by remember { mutableStateOf(false) }
     // シートを閉じたときにも読み直す
     val offsetMs = remember(state.trackId, state.playerPackage, showOffset) {
@@ -129,7 +129,6 @@ fun HomeScreen(onNavigate: (Screen) -> Unit) {
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         setup = readSetup(ctx)
-        enabled = Prefs.serviceEnabled(ctx)
         // ColorOS は再インストールや再起動のあと自分でつなぎ直さないので、開くたびに確かめる
         ServiceGuard.checkSoon(ctx)
     }
@@ -157,10 +156,7 @@ fun HomeScreen(onNavigate: (Screen) -> Unit) {
         // セットアップが済んだら、毎日見る「再生中」を上に出す
         if (!enabled) {
             item {
-                PausedCard(onEnable = {
-                    ServiceGuard.setEnabled(ctx, true)
-                    enabled = true
-                })
+                PausedCard(onEnable = { ServiceGuard.setEnabled(ctx, true) })
             }
         } else if (setupSteps(setup, state.connected).all { it }) {
             item { nowPlaying() }

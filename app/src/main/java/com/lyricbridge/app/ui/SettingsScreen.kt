@@ -61,8 +61,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lyricbridge.app.LastExit
 import com.lyricbridge.app.LocalLrcProvider
 import com.lyricbridge.app.LyricBridgeState
@@ -113,15 +112,12 @@ fun SettingsScreen(onBack: () -> Unit) {
 @Composable
 private fun GeneralSection() {
     val ctx = LocalContext.current
-    var enabled by remember { mutableStateOf(Prefs.serviceEnabled(ctx)) }
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { enabled = Prefs.serviceEnabled(ctx) }
+    // コントロールパネルのタイルでも切り替わる
+    val enabled by Prefs.serviceEnabledFlow(ctx).collectAsStateWithLifecycle()
     Group(stringResource(R.string.general_title)) {
         SwitchRow(
             checked = enabled,
-            onCheckedChange = {
-                enabled = it
-                ServiceGuard.setEnabled(ctx, it)
-            },
+            onCheckedChange = { ServiceGuard.setEnabled(ctx, it) },
         ) {
             RowText(stringResource(R.string.enabled_title), stringResource(R.string.enabled_desc), Modifier.weight(1f))
         }
@@ -146,8 +142,12 @@ private fun AddTileRow() {
             StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED,
             StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED,
             -> stringResource(R.string.tile_add_done)
-            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> stringResource(R.string.tile_add_desc)
-            // ColorOS などでこの仕組みが使えないとき
+            // 断られた、まだ前の確認が出ている、画面が前面にない：もう一度押せばよいので、説明はそのまま
+            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED,
+            StatusBarManager.TILE_ADD_REQUEST_ERROR_REQUEST_IN_PROGRESS,
+            StatusBarManager.TILE_ADD_REQUEST_ERROR_APP_NOT_IN_FOREGROUND,
+            -> stringResource(R.string.tile_add_desc)
+            // ColorOS などでこの仕組みが使えないとき（例外、ステータスバーがない、など）
             else -> stringResource(R.string.tile_add_manual)
         }
         RowText(stringResource(R.string.tile_add_title), note, Modifier.weight(1f))

@@ -25,11 +25,15 @@ public final class ServiceGuard {
     private static final int JOB_PERIODIC = 1;
     private static final int JOB_ONCE = 2;
     private static final long CHECK_EVERY_MS = 30 * 60_000L;
+    /** コントロールパネルを開くたびにつなぎ直さないよう、この間は 1 回だけにする。 */
+    private static final long PANEL_MIN_MS = 30_000;
 
     /** サービスの handler は onDestroy で空になるので、別に持つ。 */
     private static final Handler HANDLER = new Handler(Looper.getMainLooper());
     private static final ReconnectPlan PLAN = new ReconnectPlan();
     private static Runnable pending;
+    /** 最後にコントロールパネルから確かめた時刻。まだなら -1。 */
+    private static long lastPanelCheck = -1;
 
     private ServiceGuard() {
     }
@@ -133,10 +137,30 @@ public final class ServiceGuard {
         attemptIn(ctx.getApplicationContext(), 1500);
     }
 
-    static void onConnected(Context ctx) {
+    /**
+     * コントロールパネルを開いたとき。アプリを開いたときと違って何度も開かれるので、回数を数え直さず、
+     * 再試行の途中か、少し前に確かめたばかりなら何もしない。
+     */
+    public static void checkFromPanel(Context ctx) {
+        long now = SystemClock.elapsedRealtime();
+        if (pending != null || (lastPanelCheck >= 0 && now - lastPanelCheck < PANEL_MIN_MS)) {
+            return;
+        }
+        if (!isDown(ctx)) {
+            return;
+        }
+        lastPanelCheck = now;
+        attemptIn(ctx.getApplicationContext(), 1500);
+    }
+
+    /**
+     * 1 回きりのジョブ（再起動後の確認、切れたあとの確認）はここでは取り消さない。
+     * つながってすぐにプロセスごと止められたときに、それしか戻るきっかけがない。
+     * つながっていればジョブはすぐ終わる。
+     */
+    static void onConnected() {
         PLAN.onConnected(SystemClock.elapsedRealtime());
         cancelPending();
-        cancelJob(ctx, JOB_ONCE);
     }
 
     static void onDisconnected(Context ctx) {

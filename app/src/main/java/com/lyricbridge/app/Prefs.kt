@@ -2,6 +2,8 @@ package com.lyricbridge.app
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * アプリ設定。サービス（Java）からも読むので @JvmStatic で公開する。
@@ -46,9 +48,24 @@ object Prefs {
     @JvmStatic
     fun serviceEnabled(ctx: Context): Boolean = sp(ctx).getBoolean(SERVICE_ENABLED, true)
 
+    @Volatile
+    private var enabledFlow: MutableStateFlow<Boolean>? = null
+
+    private fun enabledFlow(ctx: Context): MutableStateFlow<Boolean> =
+        enabledFlow ?: synchronized(this) {
+            enabledFlow ?: MutableStateFlow(serviceEnabled(ctx)).also { enabledFlow = it }
+        }
+
+    /** [serviceEnabled] の変化。タイルで切り替えたとき、開いている画面にも反映するため。 */
+    @JvmStatic
+    fun serviceEnabledFlow(ctx: Context): StateFlow<Boolean> = enabledFlow(ctx)
+
     /** 切り替えは [ServiceGuard.setEnabled] から行う。リスナーの付け外しも要るため。 */
     @JvmStatic
-    fun setServiceEnabled(ctx: Context, on: Boolean) = sp(ctx).edit().putBoolean(SERVICE_ENABLED, on).apply()
+    fun setServiceEnabled(ctx: Context, on: Boolean) {
+        sp(ctx).edit().putBoolean(SERVICE_ENABLED, on).apply()
+        enabledFlow(ctx).value = on
+    }
 
     @JvmStatic
     fun proxyEnabled(ctx: Context): Boolean = sp(ctx).getBoolean(PROXY, true)

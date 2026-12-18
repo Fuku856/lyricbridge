@@ -404,7 +404,7 @@ public class MediaListener extends NotificationListenerService
     public void onListenerConnected() {
         super.onListenerConnected();
         LyricBridgeState.setConnected(true);
-        ServiceGuard.onConnected(this);
+        ServiceGuard.onConnected();
         if (!Prefs.serviceEnabled(this)) {
             // 外した状態は端末の再起動で消え、システムがまたつないでくる。オフのままなら外し直す
             ServiceGuard.unbind(this);
@@ -509,7 +509,13 @@ public class MediaListener extends NotificationListenerService
 
     @Override
     public void onActiveSessionsChanged(List<MediaController> controllers) {
-        safely("onActiveSessionsChanged", () -> updateSessions(controllers));
+        safely("onActiveSessionsChanged", () -> {
+            // 登録を外す前に届いていた知らせ。オフにしたあとで見張りを作り直さない
+            if (!listening || !Prefs.serviceEnabled(this)) {
+                return;
+            }
+            updateSessions(controllers);
+        });
     }
 
     private void updateSessions(List<MediaController> controllers) {

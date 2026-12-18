@@ -9,6 +9,7 @@ import android.service.quicksettings.TileService
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -21,7 +22,7 @@ import kotlinx.coroutines.launch
  * （しばらくアプリを開かないと定期ジョブがほとんど走らず、ほかに起きるきっかけがない）。
  */
 class LyricsTileService : TileService() {
-    /** パネルが開いている間だけ、接続の変化を見てタイルを描き直す。 */
+    /** パネルが開いている間だけ、接続とオン・オフの変化を見てタイルを描き直す。 */
     private var scope: CoroutineScope? = null
 
     override fun onStartListening() {
@@ -29,10 +30,12 @@ class LyricsTileService : TileService() {
         scope?.cancel()
         scope = MainScope().also { s ->
             s.launch {
-                LyricBridgeState.state.map { it.connected }.distinctUntilChanged().collect { update() }
+                LyricBridgeState.state.map { it.connected }.distinctUntilChanged()
+                    .combine(Prefs.serviceEnabledFlow(this@LyricsTileService)) { _, _ -> }
+                    .collect { update() }
             }
         }
-        ServiceGuard.checkSoon(this)
+        ServiceGuard.checkFromPanel(this)
     }
 
     override fun onStopListening() {
