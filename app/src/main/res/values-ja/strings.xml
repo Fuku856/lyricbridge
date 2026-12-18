@@ -17,6 +17,8 @@
     <string name="status_ready_hint">曲を再生して画面をロックしてください。</string>
     <string name="status_pending">残り %1$d 件の設定</string>
     <string name="status_pending_hint">下のセットアップを済ませてください。</string>
+    <string name="status_paused">LyricBridge はオフです</string>
+    <string name="status_paused_hint">歌詞を探すのも表示するのも止めています。ここか、コントロールパネルのタイルからオンにできます。</string>
 
     <string name="setup_title">セットアップ</string>
     <string name="setup_access_title">通知へのアクセス</string>
@@ -154,6 +156,8 @@
     <string name="action_open_settings">設定を開く</string>
     <string name="action_allow">許可する</string>
     <string name="action_reconnect">再接続</string>
+    <string name="action_turn_on">オンにする</string>
+    <string name="action_add">追加</string>
     <string name="action_retry">もう一度</string>
     <string name="action_mark_done">完了にする</string>
     <string name="action_undo">取り消す</string>
@@ -180,4 +184,17 @@
     <string name="cd_move_down">%1$sを下へ</string>
     <string name="cd_earlier">歌詞を %1$s 秒早く</string>
     <string name="cd_later">歌詞を %1$s 秒遅く</string>
+
+    <!-- Settings: general / Quick Settings tile -->
+    <string name="general_title">全般</string>
+    <string name="enabled_title">LyricBridge を使う</string>
+    <string name="enabled_desc">オフにすると完全に止まり、電池をほとんど使いません。コントロールパネルのタイルからも切り替えられます。</string>
+    <string name="tile_add_title">コントロールパネルのタイル</string>
+    <string name="tile_add_desc">コントロールパネルからオン・オフを切り替えられます。サービスが切れていても、コントロールパネルを開くとつなぎ直します。</string>
+    <string name="tile_add_done">タイルはコントロールパネルにあります。</string>
+    <string name="tile_add_manual">コントロールパネルを開き、編集ボタンから LyricBridge のタイルを追加してください。</string>
+    <string name="tile_on">オン</string>
+    <string name="tile_off">オフ</string>
+    <string name="tile_connecting">接続中…</string>
+    <string name="tile_setup">設定が必要</string>
 </resources>

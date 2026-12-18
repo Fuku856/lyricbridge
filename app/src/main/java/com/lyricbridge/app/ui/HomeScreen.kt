@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.outlined.Checklist
 import androidx.compose.material.icons.outlined.Circle
 import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.PauseCircle
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.Timer
 import androidx.compose.material.icons.outlined.WarningAmber
@@ -118,6 +119,8 @@ fun HomeScreen(onNavigate: (Screen) -> Unit) {
     val ctx = LocalContext.current
     val state by LyricBridgeState.state.collectAsStateWithLifecycle()
     var setup by remember { mutableStateOf(readSetup(ctx)) }
+    // コントロールパネルのタイルでも切り替わるので、戻ってくるたびに読み直す
+    var enabled by remember { mutableStateOf(Prefs.serviceEnabled(ctx)) }
     var showOffset by remember { mutableStateOf(false) }
     // シートを閉じたときにも読み直す
     val offsetMs = remember(state.trackId, state.playerPackage, showOffset) {
@@ -126,6 +129,7 @@ fun HomeScreen(onNavigate: (Screen) -> Unit) {
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
         setup = readSetup(ctx)
+        enabled = Prefs.serviceEnabled(ctx)
         // ColorOS は再インストールや再起動のあと自分でつなぎ直さないので、開くたびに確かめる
         ServiceGuard.checkSoon(ctx)
     }
@@ -151,7 +155,14 @@ fun HomeScreen(onNavigate: (Screen) -> Unit) {
         }
         val reload = { setup = readSetup(ctx) }
         // セットアップが済んだら、毎日見る「再生中」を上に出す
-        if (setupSteps(setup, state.connected).all { it }) {
+        if (!enabled) {
+            item {
+                PausedCard(onEnable = {
+                    ServiceGuard.setEnabled(ctx, true)
+                    enabled = true
+                })
+            }
+        } else if (setupSteps(setup, state.connected).all { it }) {
             item { nowPlaying() }
             item { ReadyCard(setup, state, onChanged = reload) }
         } else {
@@ -208,6 +219,23 @@ private fun StatusHeader(setup: Setup, state: ServiceState) {
                 progress = { steps.count { it } / steps.size.toFloat() },
                 modifier = Modifier.fillMaxWidth(),
             )
+        }
+    }
+}
+
+/** Lyric Bridge をオフにしている間、ほかのカードの代わりに出す。 */
+@Composable
+private fun PausedCard(onEnable: () -> Unit) {
+    Group {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconBubble(Icons.Outlined.PauseCircle, MaterialTheme.colorScheme.outline)
+                HSpace(16)
+                StatusText(stringResource(R.string.status_paused), stringResource(R.string.status_paused_hint))
+            }
+            Button(onClick = onEnable, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.action_turn_on))
+            }
         }
     }
 }

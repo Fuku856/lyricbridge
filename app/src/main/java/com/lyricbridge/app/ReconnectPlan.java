@@ -24,9 +24,17 @@ final class ReconnectPlan {
         attempt = 0;
     }
 
+    /**
+     * いま切れた接続が、しばらく続いていたか。nextDelay より前に聞く。
+     * つないだ直後に切られただけなら false（そのたびにジョブを積むと、際限なくくり返すため）。
+     */
+    boolean wasStable(long now) {
+        return connectedAt >= 0 && now - connectedAt >= STABLE_MS;
+    }
+
     /** 次に試すまでの時間。もう試さないなら -1。 */
     long nextDelay(long now) {
-        if (connectedAt >= 0 && now - connectedAt >= STABLE_MS) {
+        if (wasStable(now)) {
             attempt = 0;
         }
         connectedAt = -1;

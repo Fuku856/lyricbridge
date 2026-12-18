@@ -54,9 +54,50 @@ public final class ServiceGuard {
         return false;
     }
 
-    /** 許可があるのにつながっていない。 */
+    /** オンで許可もあるのに、つながっていない。オフの間はつなぎ直さない。 */
     static boolean isDown(Context ctx) {
-        return !LyricBridgeState.current().getConnected() && hasAccess(ctx);
+        return Prefs.serviceEnabled(ctx)
+                && !LyricBridgeState.current().getConnected() && hasAccess(ctx);
+    }
+
+    /**
+     * Lyric Bridge 全体を切り替える（クイック設定タイルと設定画面から）。
+     *
+     * オフ：歌詞を探すのも通知も止める。Android 14 以降はリスナーも外すので、プロセスごと休める。
+     * 13 以下はアプリから外せないので、つながったままで何もしない。
+     * オン：つなぎ直す。自分で外したあとなので requestRebind が効く。
+     */
+    public static void setEnabled(Context ctx, boolean on) {
+        Context app = ctx.getApplicationContext();
+        Prefs.setServiceEnabled(app, on);
+        ServiceHooks hooks = LyricBridgeState.getHooks();
+        if (hooks != null) {
+            hooks.refreshSessions();
+        }
+        if (on) {
+            PLAN.reset();
+            schedule(app);
+            reconnect(app);
+            // システムがつなぎ終わる頃にもう一度。それでも切れていれば、いつもの再試行に入る
+            attemptIn(app, ReconnectPlan.DELAYS_MS[0]);
+        } else {
+            cancelPending();
+            cancelJobs(app);
+            unbind(app);
+        }
+    }
+
+    /** オフのとき、リスナーを外す。Android 13 以下では何もしない（サービス側で休む）。 */
+    static void unbind(Context ctx) {
+        if (Build.VERSION.SDK_INT < 34) {
+            return;
+        }
+        try {
+            NotificationListenerService.requestUnbind(listener(ctx));
+            Log.i(TAG, "service is off, asked the system to unbind the listener");
+        } catch (Throwable t) {
+            Log.w(TAG, "requestUnbind", t);
+        }
     }
 
     /**
@@ -92,13 +133,22 @@ public final class ServiceGuard {
         attemptIn(ctx.getApplicationContext(), 1500);
     }
 
-    static void onConnected() {
+    static void onConnected(Context ctx) {
         PLAN.onConnected(SystemClock.elapsedRealtime());
         cancelPending();
+        cancelJob(ctx, JOB_ONCE);
     }
 
     static void onDisconnected(Context ctx) {
-        attemptIn(ctx.getApplicationContext(), PLAN.nextDelay(SystemClock.elapsedRealtime()));
+        Context app = ctx.getApplicationContext();
+        long now = SystemClock.elapsedRealtime();
+        boolean stable = PLAN.wasStable(now);
+        attemptIn(app, PLAN.nextDelay(now));
+        // 切れたあとにプロセスごと止められると、上の再試行も消える。JobScheduler に 1 回だけ起こしてもらう。
+        // つないだ直後に切られたときは積まない（つなぐ→切られる→ジョブ、をくり返して電池を使わないため）
+        if (stable) {
+            checkLater(app, 60_000, 15 * 60_000L);
+        }
     }
 
     /** 待ってから、まだ切れていればつなぎ直す。つながるまで、間隔を広げて数回くり返す。 */
@@ -130,6 +180,9 @@ public final class ServiceGuard {
 
     /** プロセスごと止められたときに備えて、ときどき様子を見る。登録済みなら何もしない。 */
     public static void schedule(Context ctx) {
+        if (!Prefs.serviceEnabled(ctx)) {
+            return;
+        }
         try {
             JobScheduler js = ctx.getSystemService(JobScheduler.class);
             if (js.getPendingJob(JOB_PERIODIC) == null) {
@@ -145,14 +198,35 @@ public final class ServiceGuard {
 
     /** 端末の起動やアプリの更新のあと、システムがつなぎ終わる頃に 1 回だけ確かめる。 */
     static void checkAfterRestart(Context ctx) {
+        checkLater(ctx, 20_000, 120_000);
+    }
+
+    /** 1 回だけ確かめる。予約済みなら置き換える。オフなら何もしない。 */
+    private static void checkLater(Context ctx, long minMs, long deadlineMs) {
+        if (!Prefs.serviceEnabled(ctx)) {
+            return;
+        }
         try {
             ctx.getSystemService(JobScheduler.class).schedule(job(ctx, JOB_ONCE)
-                    .setMinimumLatency(20_000)
-                    .setOverrideDeadline(120_000)
+                    .setMinimumLatency(minMs)
+                    .setOverrideDeadline(deadlineMs)
                     .build());
         } catch (Throwable t) {
-            Log.w(TAG, "checkAfterRestart", t);
+            Log.w(TAG, "checkLater", t);
         }
+    }
+
+    private static void cancelJob(Context ctx, int id) {
+        try {
+            ctx.getSystemService(JobScheduler.class).cancel(id);
+        } catch (Throwable t) {
+            Log.w(TAG, "cancelJob", t);
+        }
+    }
+
+    private static void cancelJobs(Context ctx) {
+        cancelJob(ctx, JOB_PERIODIC);
+        cancelJob(ctx, JOB_ONCE);
     }
 
     private static JobInfo.Builder job(Context ctx, int id) {

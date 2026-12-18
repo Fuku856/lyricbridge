@@ -352,6 +352,10 @@ public class MediaListener extends NotificationListenerService
 
     private void bindSessions() {
         handler.removeCallbacks(rebind);
+        if (!Prefs.serviceEnabled(this)) {
+            sleep();
+            return;
+        }
         try {
             ComponentName cn = new ComponentName(this, MediaListener.class);
             sessionManager = (MediaSessionManager) getSystemService(Context.MEDIA_SESSION_SERVICE);
@@ -400,8 +404,35 @@ public class MediaListener extends NotificationListenerService
     public void onListenerConnected() {
         super.onListenerConnected();
         LyricBridgeState.setConnected(true);
-        ServiceGuard.onConnected();
+        ServiceGuard.onConnected(this);
+        if (!Prefs.serviceEnabled(this)) {
+            // 外した状態は端末の再起動で消え、システムがまたつないでくる。オフのままなら外し直す
+            ServiceGuard.unbind(this);
+        }
         bindSessions();
+    }
+
+    /**
+     * オフの間は何も見張らない。セッション一覧の知らせも受けず、通知も代理セッションも消す。
+     * プレイヤーの知らせが来なくなるので、ticker も止まったままになる。
+     */
+    private void sleep() {
+        handler.removeCallbacks(recheckSessions);
+        if (listening && sessionManager != null) {
+            try {
+                sessionManager.removeOnActiveSessionsChangedListener(this);
+            } catch (Throwable t) {
+                Log.w(TAG, "removeOnActiveSessionsChangedListener", t);
+            }
+        }
+        listening = false;
+        for (Watch w : watched.values()) {
+            w.stop();
+        }
+        watched.clear();
+        setController(null); // 曲の情報と、探している途中の歌詞を捨てる
+        releaseProxy();
+        cancelNotification();
     }
 
     /**
@@ -879,6 +910,15 @@ public class MediaListener extends NotificationListenerService
     }
 
     private synchronized void refresh() {
+        if (!Prefs.serviceEnabled(this)) {
+            // オフにした直後に届いた知らせ。sleep で片付け済みなので、何も出さずに眠る
+            releaseProxy();
+            if (posted) {
+                cancelNotification();
+            }
+            nextTick = -1;
+            return;
+        }
         long now = SystemClock.elapsedRealtime();
         PlaybackState st = controller == null ? null : controller.getPlaybackState();
         boolean playing = st != null && st.getState() == PlaybackState.STATE_PLAYING;

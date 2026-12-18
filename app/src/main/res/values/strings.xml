@@ -19,6 +19,8 @@
     <string name="status_ready_hint">Play a song and lock the screen.</string>
     <string name="status_pending">Steps left: %1$d</string>
     <string name="status_pending_hint">Finish the setup below.</string>
+    <string name="status_paused">LyricBridge is off</string>
+    <string name="status_paused_hint">No lyrics are looked up or shown. Turn it back on here or from the Quick Settings tile.</string>
 
     <string name="setup_title">Setup</string>
     <string name="setup_access_title">Notification access</string>
@@ -159,6 +161,8 @@
     <string name="action_open_settings">Open settings</string>
     <string name="action_allow">Allow</string>
     <string name="action_reconnect">Reconnect</string>
+    <string name="action_turn_on">Turn on</string>
+    <string name="action_add">Add</string>
     <string name="action_retry">Try again</string>
     <string name="action_mark_done">Mark as done</string>
     <string name="action_undo">Undo</string>
@@ -185,4 +189,18 @@
     <string name="cd_move_down">Move %1$s down</string>
     <string name="cd_earlier">Lyrics %1$s seconds earlier</string>
     <string name="cd_later">Lyrics %1$s seconds later</string>
+
+    <!-- Settings: general / Quick Settings tile -->
+    <string name="tile_label" translatable="false">LyricBridge</string>
+    <string name="general_title">General</string>
+    <string name="enabled_title">Use LyricBridge</string>
+    <string name="enabled_desc">When off, LyricBridge stops completely and uses almost no battery. You can also switch it from the Quick Settings tile.</string>
+    <string name="tile_add_title">Quick Settings tile</string>
+    <string name="tile_add_desc">Turn LyricBridge on and off from Quick Settings. Opening Quick Settings also reconnects the service if it was dropped.</string>
+    <string name="tile_add_done">The tile is in Quick Settings.</string>
+    <string name="tile_add_manual">Add it yourself: open Quick Settings, tap the edit button and drag the LyricBridge tile in.</string>
+    <string name="tile_on">On</string>
+    <string name="tile_off">Off</string>
+    <string name="tile_connecting">Connecting…</string>
+    <string name="tile_setup">Setup needed</string>
 </resources>

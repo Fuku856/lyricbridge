@@ -17,6 +17,8 @@
     <string name="status_ready_hint">Включите трек и заблокируйте экран.</string>
     <string name="status_pending">Осталось шагов: %1$d</string>
     <string name="status_pending_hint">Завершите настройку ниже.</string>
+    <string name="status_paused">LyricBridge выключен</string>
+    <string name="status_paused_hint">Текст не ищется и не показывается. Включите здесь или плиткой в быстрых настройках.</string>
 
     <string name="setup_title">Настройка</string>
     <string name="setup_access_title">Доступ к уведомлениям</string>
@@ -154,6 +156,8 @@
     <string name="action_open_settings">Открыть настройки</string>
     <string name="action_allow">Разрешить</string>
     <string name="action_reconnect">Переподключить</string>
+    <string name="action_turn_on">Включить</string>
+    <string name="action_add">Добавить</string>
     <string name="action_retry">Ещё раз</string>
     <string name="action_mark_done">Отметить</string>
     <string name="action_undo">Отменить</string>
@@ -180,4 +184,17 @@
     <string name="cd_move_down">%1$s: ниже</string>
     <string name="cd_earlier">Текст раньше на %1$s с</string>
     <string name="cd_later">Текст позже на %1$s с</string>
+
+    <!-- Settings: general / Quick Settings tile -->
+    <string name="general_title">Общие</string>
+    <string name="enabled_title">Использовать LyricBridge</string>
+    <string name="enabled_desc">Когда выключено, LyricBridge полностью останавливается и почти не расходует батарею. Переключать можно и плиткой в быстрых настройках.</string>
+    <string name="tile_add_title">Плитка в быстрых настройках</string>
+    <string name="tile_add_desc">Включайте и выключайте LyricBridge из быстрых настроек. Если служба отключилась, открытие быстрых настроек подключит её снова.</string>
+    <string name="tile_add_done">Плитка уже в быстрых настройках.</string>
+    <string name="tile_add_manual">Добавьте её сами: откройте быстрые настройки, нажмите «Изменить» и перетащите плитку LyricBridge.</string>
+    <string name="tile_on">Вкл.</string>
+    <string name="tile_off">Выкл.</string>
+    <string name="tile_connecting">Подключение…</string>
+    <string name="tile_setup">Нужна настройка</string>
 </resources>

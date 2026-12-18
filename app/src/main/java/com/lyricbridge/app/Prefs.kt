@@ -21,6 +21,7 @@ object Prefs {
     private const val SOURCE_DISABLED = "source_disabled"
     private const val LOCAL_TREE = "local_tree_uri"
     private const val NOTIF_TAP_PLAYER = "notif_tap_player"
+    private const val SERVICE_ENABLED = "service_enabled"
 
     const val SOURCE_LOCAL = "local"
     const val SOURCE_LRCLIB = "lrclib"
@@ -40,6 +41,14 @@ object Prefs {
 
     private fun sp(ctx: Context): SharedPreferences =
         ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    /** Lyric Bridge 全体のオン・オフ。オフの間は歌詞を探さず、通知もロック画面への公開もしない。 */
+    @JvmStatic
+    fun serviceEnabled(ctx: Context): Boolean = sp(ctx).getBoolean(SERVICE_ENABLED, true)
+
+    /** 切り替えは [ServiceGuard.setEnabled] から行う。リスナーの付け外しも要るため。 */
+    @JvmStatic
+    fun setServiceEnabled(ctx: Context, on: Boolean) = sp(ctx).edit().putBoolean(SERVICE_ENABLED, on).apply()
 
     @JvmStatic
     fun proxyEnabled(ctx: Context): Boolean = sp(ctx).getBoolean(PROXY, true)
