@@ -25,12 +25,13 @@ class LyricsTileService : TileService() {
     /** パネルが開いている間だけ、接続とオン・オフの変化を見てタイルを描き直す。 */
     private var scope: CoroutineScope? = null
 
-    /** 設定の「追加」の行は、タイルがあるあいだ隠す。 */
+    /** 設定の「追加」の行に、追加済みかどうかを出すために覚えておく。 */
     override fun onTileAdded() {
         super.onTileAdded()
         Prefs.setTileAdded(this, true)
     }
 
+    /** 機種によっては、手で外してもこれが呼ばれない。そのときは設定の行から追加し直してもらう。 */
     override fun onTileRemoved() {
         Prefs.setTileAdded(this, false)
         super.onTileRemoved()
@@ -38,6 +39,8 @@ class LyricsTileService : TileService() {
 
     override fun onStartListening() {
         super.onStartListening()
+        // パネルに出ているのだから追加されている。外したという知らせを取りこぼしたあと足し直したときも、ここで直る
+        Prefs.setTileAdded(this, true)
         scope?.cancel()
         scope = MainScope().also { s ->
             s.launch {

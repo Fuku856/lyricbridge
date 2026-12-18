@@ -123,30 +123,37 @@ private fun GeneralSection() {
         ) {
             RowText(stringResource(R.string.enabled_title), stringResource(R.string.enabled_desc), Modifier.weight(1f))
         }
-        // もうタイルがあるなら、足す行は要らない
-        if (Build.VERSION.SDK_INT >= 33 && !tileAdded) {
+        // 追加済みでも行は隠さない。手で外したという知らせが来ない機種があり、隠すと二度と出てこなくなる
+        if (Build.VERSION.SDK_INT >= 33) {
             GroupDivider()
-            AddTileRow()
+            AddTileRow(tileAdded)
         }
     }
 }
 
-/** コントロールパネルにタイルを足すよう、システムに頼む（Android 13 以降）。 */
+/**
+ * コントロールパネルにタイルを足すよう、システムに頼む（Android 13 以降）。
+ * [added] は覚えている状態にすぎないので、追加済みでもボタンは押せるままにする。
+ * まだあればシステムは確認を出さずにそう答え、外されていれば追加の確認を出す。
+ */
 @androidx.annotation.RequiresApi(33)
 @Composable
-private fun AddTileRow() {
+private fun AddTileRow(added: Boolean) {
     val ctx = LocalContext.current
     /** 頼んだ結果。まだなら null。 */
     var result by remember { mutableStateOf<Int?>(null) }
     val label = stringResource(R.string.tile_label)
     Row(Modifier.fillMaxWidth().padding(RowPadding), verticalAlignment = Alignment.CenterVertically) {
         val note = when (result) {
-            null -> stringResource(R.string.tile_add_desc)
-            // 断られた、まだ前の確認が出ている、画面が前面にない：もう一度押せばよいので、説明はそのまま
+            // 足せた・すでにある・断られた・まだ前の確認が出ている・画面が前面にない：
+            // どれももう一度押せばよいので、覚えている状態に合わせた説明を出す
+            null,
+            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED,
+            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED,
             StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED,
             StatusBarManager.TILE_ADD_REQUEST_ERROR_REQUEST_IN_PROGRESS,
             StatusBarManager.TILE_ADD_REQUEST_ERROR_APP_NOT_IN_FOREGROUND,
-            -> stringResource(R.string.tile_add_desc)
+            -> stringResource(if (added) R.string.tile_add_added else R.string.tile_add_desc)
             // ColorOS などでこの仕組みが使えないとき（例外、ステータスバーがない、など）
             else -> stringResource(R.string.tile_add_manual)
         }
@@ -160,14 +167,16 @@ private fun AddTileRow() {
                     GraphicsIcon.createWithResource(ctx, R.drawable.ic_tile_lyrics),
                     ctx.mainExecutor,
                 ) {
+                    result = it
                     when (it) {
                         StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> Prefs.setTileAdded(ctx, true)
-                        // 足されたことをまだ知らなかったとき。行が消える理由をトーストで伝える
+                        // まだある。確認は出ないので、押しても何も起きなかったと思われないようトーストで伝える
                         StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> {
                             Toast.makeText(ctx, R.string.tile_add_already, Toast.LENGTH_SHORT).show()
                             Prefs.setTileAdded(ctx, true)
                         }
-                        else -> result = it
+                        // 確認が出て断られた。確認が出たのだから、タイルは今ない
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> Prefs.setTileAdded(ctx, false)
                     }
                 }
             } catch (e: Exception) {

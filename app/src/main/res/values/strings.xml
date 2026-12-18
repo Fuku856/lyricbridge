@@ -197,6 +197,7 @@
     <string name="enabled_desc">When off, LyricBridge stops looking up and showing lyrics. On Android 14 and later it also releases the notification listener, so it uses almost no battery. You can also switch it from the Quick Settings tile.</string>
     <string name="tile_add_title">Quick Settings tile</string>
     <string name="tile_add_desc">Turn LyricBridge on and off from Quick Settings. On Android 14 and later, opening Quick Settings also reconnects the service if it was dropped.</string>
+    <string name="tile_add_added">Added. If you removed it from Quick Settings, tap Add to put it back.</string>
     <string name="tile_add_already">The tile is already in Quick Settings</string>
     <string name="tile_add_manual">Add it yourself: open Quick Settings, tap the edit button and drag the LyricBridge tile in.</string>
     <string name="tile_on">On</string>
