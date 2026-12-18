@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.DocumentsContract
 import android.text.format.DateUtils
 import android.text.format.Formatter
+import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -114,6 +115,7 @@ private fun GeneralSection() {
     val ctx = LocalContext.current
     // コントロールパネルのタイルでも切り替わる
     val enabled by Prefs.serviceEnabledFlow(ctx).collectAsStateWithLifecycle()
+    val tileAdded by Prefs.tileAddedFlow(ctx).collectAsStateWithLifecycle()
     Group(stringResource(R.string.general_title)) {
         SwitchRow(
             checked = enabled,
@@ -121,7 +123,8 @@ private fun GeneralSection() {
         ) {
             RowText(stringResource(R.string.enabled_title), stringResource(R.string.enabled_desc), Modifier.weight(1f))
         }
-        if (Build.VERSION.SDK_INT >= 33) {
+        // もうタイルがあるなら、足す行は要らない
+        if (Build.VERSION.SDK_INT >= 33 && !tileAdded) {
             GroupDivider()
             AddTileRow()
         }
@@ -139,9 +142,6 @@ private fun AddTileRow() {
     Row(Modifier.fillMaxWidth().padding(RowPadding), verticalAlignment = Alignment.CenterVertically) {
         val note = when (result) {
             null -> stringResource(R.string.tile_add_desc)
-            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED,
-            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED,
-            -> stringResource(R.string.tile_add_done)
             // 断られた、まだ前の確認が出ている、画面が前面にない：もう一度押せばよいので、説明はそのまま
             StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED,
             StatusBarManager.TILE_ADD_REQUEST_ERROR_REQUEST_IN_PROGRESS,
@@ -157,9 +157,19 @@ private fun AddTileRow() {
                 ctx.getSystemService(StatusBarManager::class.java).requestAddTileService(
                     ComponentName(ctx, LyricsTileService::class.java),
                     label,
-                    GraphicsIcon.createWithResource(ctx, R.drawable.ic_stat_lyrics),
+                    GraphicsIcon.createWithResource(ctx, R.drawable.ic_tile_lyrics),
                     ctx.mainExecutor,
-                ) { result = it }
+                ) {
+                    when (it) {
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> Prefs.setTileAdded(ctx, true)
+                        // 足されたことをまだ知らなかったとき。行が消える理由をトーストで伝える
+                        StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> {
+                            Toast.makeText(ctx, R.string.tile_add_already, Toast.LENGTH_SHORT).show()
+                            Prefs.setTileAdded(ctx, true)
+                        }
+                        else -> result = it
+                    }
+                }
             } catch (e: Exception) {
                 result = -1
             }
