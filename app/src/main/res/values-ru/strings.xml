@@ -191,7 +191,7 @@
     <string name="enabled_desc">Когда выключено, LyricBridge не ищет и не показывает текст. На Android 14+ он также отключает слушатель уведомлений и почти не расходует батарею. Переключать можно и плиткой в быстрых настройках.</string>
     <string name="tile_add_title">Плитка в быстрых настройках</string>
     <string name="tile_add_desc">Включайте и выключайте LyricBridge из быстрых настроек. На Android 14+ открытие быстрых настроек также заново подключает службу, если она отключилась.</string>
-    <string name="tile_add_done">Плитка уже в быстрых настройках.</string>
+    <string name="tile_add_already">Плитка уже добавлена</string>
     <string name="tile_add_manual">Добавьте её сами: откройте быстрые настройки, нажмите «Изменить» и перетащите плитку LyricBridge.</string>
     <string name="tile_on">Вкл.</string>
     <string name="tile_off">Выкл.</string>

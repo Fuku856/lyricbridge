@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- タイルのアイコン：ColorOS のロック画面にある歌詞ボタンに合わせた、歌詞の紙（薄め）と音符。
+     色はシステムが塗り替えるが、濃さ（fillAlpha）は残る -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillAlpha="0.6"
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M5,2H18.35A2.5,2.5 0,0 1,20.85 4.5V8.05L18.1,8.65A3.2,3.2 0,0 0,15.55 11.8V14.9A4.75,4.75 0,0 0,12.05 21.1H5A2.5,2.5 0,0 1,2.5 18.6V4.5A2.5,2.5 0,0 1,5 2ZM5.4,5.8V7.45H16.6V5.8ZM5.4,9.5V11.15H12V9.5ZM5.4,13.2V14.85H12V13.2Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M17.5,17.63V11.5A1.2,1.2 0,0 1,18.45 10.33L20.5,9.88A0.85,0.85 0,0 1,21.53 10.71V11.5A1.4,1.4 0,0 1,20.55 12.83L18.48,13.53V19.56A2.4,2.4 0,1 1,17.5 17.63Z" />
+</vector>

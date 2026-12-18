@@ -25,6 +25,17 @@ class LyricsTileService : TileService() {
     /** パネルが開いている間だけ、接続とオン・オフの変化を見てタイルを描き直す。 */
     private var scope: CoroutineScope? = null
 
+    /** 設定の「追加」の行は、タイルがあるあいだ隠す。 */
+    override fun onTileAdded() {
+        super.onTileAdded()
+        Prefs.setTileAdded(this, true)
+    }
+
+    override fun onTileRemoved() {
+        Prefs.setTileAdded(this, false)
+        super.onTileRemoved()
+    }
+
     override fun onStartListening() {
         super.onStartListening()
         scope?.cancel()

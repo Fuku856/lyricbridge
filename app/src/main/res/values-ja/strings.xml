@@ -191,7 +191,7 @@
     <string name="enabled_desc">オフにすると、歌詞を探すのも表示するのも止めます。Android 14 以降は通知リスナーも外すので、電池をほとんど使いません。コントロールパネルのタイルからも切り替えられます。</string>
     <string name="tile_add_title">コントロールパネルのタイル</string>
     <string name="tile_add_desc">コントロールパネルからオン・オフを切り替えられます。Android 14 以降は、サービスが切れていてもコントロールパネルを開くとつなぎ直します。</string>
-    <string name="tile_add_done">タイルはコントロールパネルにあります。</string>
+    <string name="tile_add_already">タイルはすでに追加されています</string>
     <string name="tile_add_manual">コントロールパネルを開き、編集ボタンから LyricBridge のタイルを追加してください。</string>
     <string name="tile_on">オン</string>
     <string name="tile_off">オフ</string>

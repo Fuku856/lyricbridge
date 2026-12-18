@@ -24,6 +24,7 @@ object Prefs {
     private const val LOCAL_TREE = "local_tree_uri"
     private const val NOTIF_TAP_PLAYER = "notif_tap_player"
     private const val SERVICE_ENABLED = "service_enabled"
+    private const val TILE_ADDED = "tile_added"
 
     const val SOURCE_LOCAL = "local"
     const val SOURCE_LRCLIB = "lrclib"
@@ -65,6 +66,25 @@ object Prefs {
     fun setServiceEnabled(ctx: Context, on: Boolean) {
         sp(ctx).edit().putBoolean(SERVICE_ENABLED, on).apply()
         enabledFlow(ctx).value = on
+    }
+
+    @Volatile
+    private var tileFlow: MutableStateFlow<Boolean>? = null
+
+    private fun tileFlow(ctx: Context): MutableStateFlow<Boolean> =
+        tileFlow ?: synchronized(this) {
+            tileFlow ?: MutableStateFlow(sp(ctx).getBoolean(TILE_ADDED, false)).also { tileFlow = it }
+        }
+
+    /**
+     * タイルがコントロールパネルにあるか。システムに聞く方法はないので、
+     * 足された・外されたという知らせと、追加を頼んだときの返事を覚えておく。
+     */
+    fun tileAddedFlow(ctx: Context): StateFlow<Boolean> = tileFlow(ctx)
+
+    fun setTileAdded(ctx: Context, added: Boolean) {
+        sp(ctx).edit().putBoolean(TILE_ADDED, added).apply()
+        tileFlow(ctx).value = added
     }
 
     @JvmStatic
