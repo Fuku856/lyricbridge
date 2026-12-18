@@ -79,10 +79,13 @@ object Prefs {
     /**
      * タイルがコントロールパネルにあるか。システムに聞く方法はないので、
      * 足された・外されたという知らせと、追加を頼んだときの返事を覚えておく。
+     * 機種によっては手で外しても外されたという知らせが来ないので、当てにしすぎない。
      */
     fun tileAddedFlow(ctx: Context): StateFlow<Boolean> = tileFlow(ctx)
 
     fun setTileAdded(ctx: Context, added: Boolean) {
+        // パネルを開くたびに呼ばれるので、変わらないときは書かない
+        if (tileFlow(ctx).value == added) return
         sp(ctx).edit().putBoolean(TILE_ADDED, added).apply()
         tileFlow(ctx).value = added
     }
