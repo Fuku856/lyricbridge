@@ -1,6 +1,8 @@
 package com.lyricbridge.app;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
@@ -46,5 +48,15 @@ public class ReconnectPlanTest {
         useUp(0);
         plan.reset();
         assertEquals(ReconnectPlan.DELAYS_MS[0], plan.nextDelay(0));
+    }
+
+    @Test
+    public void onlyALastingConnectionIsStable() {
+        assertFalse(plan.wasStable(0)); // まだつながっていない
+        plan.onConnected(1000);
+        assertFalse(plan.wasStable(1000 + ReconnectPlan.STABLE_MS - 1));
+        assertTrue(plan.wasStable(1000 + ReconnectPlan.STABLE_MS));
+        plan.nextDelay(1000 + ReconnectPlan.STABLE_MS);
+        assertFalse(plan.wasStable(1000 + ReconnectPlan.STABLE_MS)); // 切れたあとは数えない
     }
 }

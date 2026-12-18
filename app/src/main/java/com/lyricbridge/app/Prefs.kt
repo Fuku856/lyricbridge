@@ -2,6 +2,8 @@ package com.lyricbridge.app
 
 import android.content.Context
 import android.content.SharedPreferences
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 
 /**
  * アプリ設定。サービス（Java）からも読むので @JvmStatic で公開する。
@@ -21,6 +23,7 @@ object Prefs {
     private const val SOURCE_DISABLED = "source_disabled"
     private const val LOCAL_TREE = "local_tree_uri"
     private const val NOTIF_TAP_PLAYER = "notif_tap_player"
+    private const val SERVICE_ENABLED = "service_enabled"
 
     const val SOURCE_LOCAL = "local"
     const val SOURCE_LRCLIB = "lrclib"
@@ -40,6 +43,29 @@ object Prefs {
 
     private fun sp(ctx: Context): SharedPreferences =
         ctx.applicationContext.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+
+    /** Lyric Bridge 全体のオン・オフ。オフの間は歌詞を探さず、通知もロック画面への公開もしない。 */
+    @JvmStatic
+    fun serviceEnabled(ctx: Context): Boolean = sp(ctx).getBoolean(SERVICE_ENABLED, true)
+
+    @Volatile
+    private var enabledFlow: MutableStateFlow<Boolean>? = null
+
+    private fun enabledFlow(ctx: Context): MutableStateFlow<Boolean> =
+        enabledFlow ?: synchronized(this) {
+            enabledFlow ?: MutableStateFlow(serviceEnabled(ctx)).also { enabledFlow = it }
+        }
+
+    /** [serviceEnabled] の変化。タイルで切り替えたとき、開いている画面にも反映するため。 */
+    @JvmStatic
+    fun serviceEnabledFlow(ctx: Context): StateFlow<Boolean> = enabledFlow(ctx)
+
+    /** 切り替えは [ServiceGuard.setEnabled] から行う。リスナーの付け外しも要るため。 */
+    @JvmStatic
+    fun setServiceEnabled(ctx: Context, on: Boolean) {
+        sp(ctx).edit().putBoolean(SERVICE_ENABLED, on).apply()
+        enabledFlow(ctx).value = on
+    }
 
     @JvmStatic
     fun proxyEnabled(ctx: Context): Boolean = sp(ctx).getBoolean(PROXY, true)

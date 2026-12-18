@@ -1,7 +1,11 @@
 package com.lyricbridge.app.ui
 
+import android.app.StatusBarManager
+import android.content.ComponentName
 import android.content.Intent
+import android.graphics.drawable.Icon as GraphicsIcon
 import android.net.Uri
+import android.os.Build
 import android.provider.DocumentsContract
 import android.text.format.DateUtils
 import android.text.format.Formatter
@@ -57,13 +61,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.lyricbridge.app.LastExit
 import com.lyricbridge.app.LocalLrcProvider
 import com.lyricbridge.app.LyricBridgeState
 import com.lyricbridge.app.LyricsSource
 import com.lyricbridge.app.LyricsStore
+import com.lyricbridge.app.LyricsTileService
 import com.lyricbridge.app.Prefs
 import com.lyricbridge.app.R
+import com.lyricbridge.app.ServiceGuard
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -78,6 +85,7 @@ fun SettingsScreen(onBack: () -> Unit) {
         // 一覧を開いている間は、下の設定を読み上げない（スクロール位置は残すので外さずに隠す）
         Box(if (library) Modifier.clearAndSetSemantics {} else Modifier) {
             AppScaffold(stringResource(R.string.settings_title), onBack) {
+                item { GeneralSection() }
                 item { SourcesSection() }
                 item { TimingSection() }
                 item { PlayerTimingSection() }
@@ -96,6 +104,66 @@ fun SettingsScreen(onBack: () -> Unit) {
             BackHandler(onBack = close)
             LibraryScreen(onBack = close)
         }
+    }
+}
+
+// ---- 全般 ----
+
+@Composable
+private fun GeneralSection() {
+    val ctx = LocalContext.current
+    // コントロールパネルのタイルでも切り替わる
+    val enabled by Prefs.serviceEnabledFlow(ctx).collectAsStateWithLifecycle()
+    Group(stringResource(R.string.general_title)) {
+        SwitchRow(
+            checked = enabled,
+            onCheckedChange = { ServiceGuard.setEnabled(ctx, it) },
+        ) {
+            RowText(stringResource(R.string.enabled_title), stringResource(R.string.enabled_desc), Modifier.weight(1f))
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            GroupDivider()
+            AddTileRow()
+        }
+    }
+}
+
+/** コントロールパネルにタイルを足すよう、システムに頼む（Android 13 以降）。 */
+@androidx.annotation.RequiresApi(33)
+@Composable
+private fun AddTileRow() {
+    val ctx = LocalContext.current
+    /** 頼んだ結果。まだなら null。 */
+    var result by remember { mutableStateOf<Int?>(null) }
+    val label = stringResource(R.string.tile_label)
+    Row(Modifier.fillMaxWidth().padding(RowPadding), verticalAlignment = Alignment.CenterVertically) {
+        val note = when (result) {
+            null -> stringResource(R.string.tile_add_desc)
+            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED,
+            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED,
+            -> stringResource(R.string.tile_add_done)
+            // 断られた、まだ前の確認が出ている、画面が前面にない：もう一度押せばよいので、説明はそのまま
+            StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED,
+            StatusBarManager.TILE_ADD_REQUEST_ERROR_REQUEST_IN_PROGRESS,
+            StatusBarManager.TILE_ADD_REQUEST_ERROR_APP_NOT_IN_FOREGROUND,
+            -> stringResource(R.string.tile_add_desc)
+            // ColorOS などでこの仕組みが使えないとき（例外、ステータスバーがない、など）
+            else -> stringResource(R.string.tile_add_manual)
+        }
+        RowText(stringResource(R.string.tile_add_title), note, Modifier.weight(1f))
+        HSpace(16)
+        FilledTonalButton(onClick = {
+            try {
+                ctx.getSystemService(StatusBarManager::class.java).requestAddTileService(
+                    ComponentName(ctx, LyricsTileService::class.java),
+                    label,
+                    GraphicsIcon.createWithResource(ctx, R.drawable.ic_stat_lyrics),
+                    ctx.mainExecutor,
+                ) { result = it }
+            } catch (e: Exception) {
+                result = -1
+            }
+        }) { Text(stringResource(R.string.action_add)) }
     }
 }
 

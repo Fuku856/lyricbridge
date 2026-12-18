@@ -14,6 +14,7 @@ Author: **[ShadowBonn21](https://github.com/ShadowBonn21/lyricbridge)** · Fork 
 - Setup checklist with live status: notification access, notifications, service connection, battery and ColorOS auto-launch.
 - Manual lyrics search, "no lyrics for this song", and per-song / global timing adjustment. For a song with no lyrics (not found, or turned off), the lock-screen lyrics panel only shows the song info, so it stays ready for the next song.
 - Lyrics sources you can reorder and switch: your own `.lrc` files in a folder (UTF-8 or Shift_JIS), PetitLyrics, KuGou, LyricsPlus, Unison and lrclib.net. The added ones cover Japanese songs much better (see [Lyrics sources](#lyrics-sources)).
+- Quick Settings tile to turn LyricBridge on and off. When off it stops looking up and showing lyrics (on Android 14+ the notification listener is unbound too). On Android 14+, opening Quick Settings also reconnects the service if the system dropped it, so lyrics come back without opening the app.
 - Settings for which players get lyrics, what tapping the media notification opens (Lyric Bridge or the playing app), storage management, localized notification (English, Japanese, Russian — follows the system / per-app language).
 
 ---
@@ -84,6 +85,8 @@ On 33 popular Japanese songs, KuGou found 33, PetitLyrics 31, lrclib 30, LyricsP
 
 The home screen shows a checklist of what is still missing. The app reconnects the service by itself when the system drops it (Android 14+). If it still shows as not connected, press **Reconnect**; if that fails, the app tells you which switch to toggle. When and why the app was last stopped is shown under **Settings → Advanced**.
 
+If you don't open the app for a while, the system rarely lets it run in the background, so it may not notice that the service was dropped. Add the **LyricBridge** tile to Quick Settings (**Settings → General → Add**, or the Quick Settings edit screen): on Android 14+ just pulling down Quick Settings before you play reconnects it, and the tile shows whether it is connected.
+
 If the lyrics are wrong or missing, use **Search lyrics** on the home screen (or in the notification). If they are early or late, use **Timing**.
 
 ---
@@ -129,7 +132,8 @@ app/src/main/
     LyricBridgeState.kt    state shared between the service and the screens
     Prefs.kt               settings
     MediaListener.java     core: sessions, lyrics, proxy session, notification
-    ServiceGuard.java      keeps the listener connected
+    ServiceGuard.java      keeps the listener connected, turns LyricBridge on and off
+    LyricsTileService.kt   Quick Settings tile
     LyricsRepository.java  lookup order
     LyricsStore.java       cache and manual choices
     LocalLrcProvider.java  .lrc files from a chosen folder
