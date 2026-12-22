@@ -72,6 +72,8 @@ public class MediaListener extends NotificationListenerService
     /** 通知から開いたときに表示する画面。 */
     public static final String EXTRA_SCREEN = "screen";
     public static final String SCREEN_SEARCH = "search";
+    /** 歌詞の通知から開かれた印。ライブ通知のランチャー起動と区別するため。 */
+    public static final String EXTRA_FROM_NOTIFICATION = "from_notification";
 
     private LyricsRepository repo;
     /** タイミング補正前の歌詞。補正を変えたらここから作り直す。 */
@@ -260,6 +262,20 @@ public class MediaListener extends NotificationListenerService
                 return c.getSessionActivity();
             } catch (Throwable t) {
                 Log.w(TAG, "getSessionActivity", t);
+                return null;
+            }
+        }
+
+        @Override
+        public String playerPackage() {
+            MediaController c = controller;
+            if (c == null) {
+                return null;
+            }
+            try {
+                return c.getPackageName();
+            } catch (Throwable t) {
+                Log.w(TAG, "getPackageName", t);
                 return null;
             }
         }
@@ -1087,7 +1103,11 @@ public class MediaListener extends NotificationListenerService
         if (proxy != null) {
             if (proxy.isActive()) {
                 // プレイヤーや設定の切り替えを既存の代理セッションにも反映する
-                syncProxyTapIntent(false);
+                if (syncProxyTapIntent(false)) {
+                    // setSessionActivity だけでは SystemUI のキャッシュが更新されないことがあるため、
+                    // タップ先が変わったときだけメタデータも出し直す（jumpGen は変えない）
+                    lastMetaSig = "";
+                }
                 return false;
             }
             // 休止中にプレイヤーや設定が変わっていても、有効化する前に差し替えておく
@@ -1600,9 +1620,9 @@ public class MediaListener extends NotificationListenerService
      *
      * @param force 新規作成したセッションなど、tapKey が同じでも必ず渡し直したいとき true
      */
-    private void syncProxyTapIntent(boolean force) {
+    private boolean syncProxyTapIntent(boolean force) {
         if (proxy == null) {
-            return;
+            return false;
         }
         ensureIntents();
         String key = currentTapKey();
@@ -1621,12 +1641,15 @@ public class MediaListener extends NotificationListenerService
         }
         if (changed || force) {
             proxy.setSessionActivity(tapIntent);
+            return true;
         }
+        return false;
     }
 
     private PendingIntent activityIntent(int requestCode, String screen) {
         Intent i = new Intent(this, MainActivity.class);
         i.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        i.putExtra(EXTRA_FROM_NOTIFICATION, true);
         if (screen != null) {
             i.putExtra(EXTRA_SCREEN, screen);
         }

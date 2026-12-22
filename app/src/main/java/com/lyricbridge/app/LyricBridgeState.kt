@@ -66,6 +66,9 @@ interface ServiceHooks {
 
     /** 再生中のプレイヤーが用意した画面（ふつうは再生画面）。なければ null。 */
     fun playerActivity(): PendingIntent?
+
+    /** 再生中のプレイヤーのパッケージ名。見つからなければ null。 */
+    fun playerPackage(): String?
 }
 
 object LyricBridgeState {

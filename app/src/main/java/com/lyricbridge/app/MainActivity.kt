@@ -1,7 +1,10 @@
 package com.lyricbridge.app
 
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -26,8 +29,12 @@ class MainActivity : ComponentActivity() {
     private var searchRequest by mutableIntStateOf(0)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
+        if (savedInstanceState == null && tryRedirectToPlayer(intent, "onCreate")) {
+            finishWithoutTransition(isColdStart = true)
+            return
+        }
+        enableEdgeToEdge()
         // 言語を変えたあとに通知チャンネル名を付け直す
         MediaListener.createChannel(this)
         ServiceGuard.schedule(this)
@@ -51,6 +58,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
+        setIntent(intent)
+        if (tryRedirectToPlayer(intent, "onNewIntent")) {
+            finishWithoutTransition(isColdStart = false)
+            return
+        }
         handleIntent(intent)
     }
 
@@ -67,7 +79,50 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun tryRedirectToPlayer(launchIntent: Intent?, source: String): Boolean {
+        if (!Prefs.notifTapOpensPlayer(this)) return false
+        val homePkg = resolveHomeLauncherPackage()
+        val signal = MediaTapRedirect.fromLaunch(launchIntent, referrer, homePkg)
+        val matched = MediaTapRedirect.shouldRedirect(signal)
+        val opened = if (matched) PlayerOpener.openPlayer(this) else false
+        Log.i(TAG, MediaTapRedirect.describe(signal, opened, "$source match=$matched"))
+        return opened
+    }
+
+    private fun resolveHomeLauncherPackage(): String? {
+        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        return try {
+            val info = if (Build.VERSION.SDK_INT >= 33) {
+                packageManager.resolveActivity(
+                    homeIntent,
+                    PackageManager.ResolveInfoFlags.of(PackageManager.MATCH_DEFAULT_ONLY.toLong()),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                packageManager.resolveActivity(homeIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            }
+            info?.activityInfo?.packageName
+        } catch (_: Throwable) {
+            null
+        }
+    }
+
+    private fun finishWithoutTransition(isColdStart: Boolean) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            if (isColdStart) {
+                overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+            }
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+            finish()
+        } else {
+            finish()
+            @Suppress("DEPRECATION")
+            overridePendingTransition(0, 0)
+        }
+    }
+
     private companion object {
+        const val TAG = "LyricBridge"
         const val KEY_SCREEN = "screen"
     }
 }
