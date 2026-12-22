@@ -31,8 +31,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null && tryRedirectToPlayer(intent, "onCreate")) {
-            suppressTransition()
-            finish()
+            finishWithoutTransition(isColdStart = true)
             return
         }
         enableEdgeToEdge()
@@ -61,8 +60,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (tryRedirectToPlayer(intent, "onNewIntent")) {
-            suppressTransition()
-            finish()
+            finishWithoutTransition(isColdStart = false)
             return
         }
         handleIntent(intent)
@@ -85,21 +83,9 @@ class MainActivity : ComponentActivity() {
         if (!Prefs.notifTapOpensPlayer(this)) return false
         val homePkg = resolveHomeLauncherPackage()
         val signal = MediaTapRedirect.fromLaunch(launchIntent, referrer, homePkg)
-        val hasTarget = PlayerOpener.hasTarget()
         val matched = MediaTapRedirect.shouldRedirect(signal)
-        val opened = if (hasTarget && matched) {
-            PlayerOpener.openPlayer(this)
-        } else {
-            false
-        }
-        Log.i(
-            TAG,
-            MediaTapRedirect.describe(
-                signal,
-                opened,
-                "$source hasTarget=$hasTarget match=$matched",
-            ),
-        )
+        val opened = if (matched) PlayerOpener.openPlayer(this) else false
+        Log.i(TAG, MediaTapRedirect.describe(signal, opened, "$source match=$matched"))
         return opened
     }
 
@@ -121,11 +107,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun suppressTransition() {
+    private fun finishWithoutTransition(isColdStart: Boolean) {
         if (Build.VERSION.SDK_INT >= 34) {
-            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+            if (isColdStart) {
+                overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+            }
             overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+            finish()
         } else {
+            finish()
             @Suppress("DEPRECATION")
             overridePendingTransition(0, 0)
         }

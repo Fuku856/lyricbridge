@@ -18,13 +18,6 @@ import android.util.Log
 object PlayerOpener {
     private const val TAG = "LyricBridge"
 
-    fun hasTarget(fallbackPackage: String? = null): Boolean {
-        if (LyricBridgeState.hooks?.playerActivity() != null) return true
-        if (!LyricBridgeState.hooks?.playerPackage().isNullOrEmpty()) return true
-        if (LyricBridgeState.current().playerPackage.isNotEmpty()) return true
-        return !fallbackPackage.isNullOrEmpty()
-    }
-
     fun openPlayer(ctx: Context, fallbackPackage: String? = null): Boolean {
         if (openSessionActivity(ctx)) return true
         val livePkg = LyricBridgeState.hooks?.playerPackage()
@@ -39,6 +32,7 @@ object PlayerOpener {
 
     private fun openSessionActivity(ctx: Context): Boolean {
         val pi = LyricBridgeState.hooks?.playerActivity() ?: return false
+        if (pi.creatorPackage == ctx.packageName) return false
         if (Build.VERSION.SDK_INT >= 31 && !pi.isActivity) return false
         val opts = ActivityOptions.makeBasic()
         if (Build.VERSION.SDK_INT >= 36) {

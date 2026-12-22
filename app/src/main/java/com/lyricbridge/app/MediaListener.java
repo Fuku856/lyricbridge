@@ -269,7 +269,15 @@ public class MediaListener extends NotificationListenerService
         @Override
         public String playerPackage() {
             MediaController c = controller;
-            return c == null ? null : c.getPackageName();
+            if (c == null) {
+                return null;
+            }
+            try {
+                return c.getPackageName();
+            } catch (Throwable t) {
+                Log.w(TAG, "getPackageName", t);
+                return null;
+            }
         }
     };
 

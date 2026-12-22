@@ -59,6 +59,17 @@ public class MediaTapRedirectTest {
                 Intent.ACTION_MAIN, true, false, false, false, false, false,
                 true, false, null, "com.android.launcher");
         assertFalse(MediaTapRedirect.shouldRedirect(noRef));
+
+        // 非メディア Seedling は referrer が Pantanal / Seedling でも Rule 3 へ流さない
+        MediaTapRedirect.LaunchSignal pantanal = signal(
+                Intent.ACTION_MAIN, true, false, false, false, false, false,
+                true, false, "com.oplus.pantanal.ums", "com.android.launcher");
+        assertFalse(MediaTapRedirect.shouldRedirect(pantanal));
+
+        MediaTapRedirect.LaunchSignal seedlingRef = signal(
+                Intent.ACTION_MAIN, true, false, false, false, false, false,
+                true, false, "com.oplus.seedling.service", "com.android.launcher");
+        assertFalse(MediaTapRedirect.shouldRedirect(seedlingRef));
     }
 
     @Test
@@ -78,7 +89,9 @@ public class MediaTapRedirectTest {
                 "com.coloros.systemui",
                 "com.oplus.systemui",
                 "com.oplus.systemui.plugins",
+                "com.oplus.pantanal",
                 "com.oplus.pantanal.ums",
+                "com.oplus.seedling",
                 "com.oplus.seedling.service",
                 "com.oplus.livealert",
                 "com.oplus.livealert.service",
@@ -90,6 +103,33 @@ public class MediaTapRedirectTest {
             assertTrue("expected systemUi referrer for " + ref,
                     MediaTapRedirect.isSystemUiMediaReferrer(ref, "com.android.launcher"));
         }
+        // ドット区切りでない別パッケージ名は弾く
+        String[] spoofed = {
+                "com.oplus.systemui2",
+                "com.oplus.pantanalx",
+                "com.oplus.seedlingfoo",
+                "com.oplus.livealertbar",
+        };
+        for (String ref : spoofed) {
+            assertFalse("expected no match for " + ref,
+                    MediaTapRedirect.isSystemUiMediaReferrer(ref, "com.android.launcher"));
+        }
+    }
+
+    @Test
+    public void partialLauncherAndQsTileIntentsDoNotRedirect() {
+        // LyricsTileService.openApp() 相当
+        assertFalse(MediaTapRedirect.shouldRedirect(signal(
+                null, false, false, false, false, false, false,
+                false, false, "com.android.systemui", "com.android.launcher")));
+        // ACTION_MAIN のみ（CATEGORY_LAUNCHER なし）
+        assertFalse(MediaTapRedirect.shouldRedirect(signal(
+                Intent.ACTION_MAIN, false, false, false, false, false, false,
+                false, false, "com.android.systemui", "com.android.launcher")));
+        // CATEGORY_LAUNCHER のみ（ACTION_MAIN なし）
+        assertFalse(MediaTapRedirect.shouldRedirect(signal(
+                null, true, false, false, false, false, false,
+                false, false, "com.android.systemui", "com.android.launcher")));
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.lyricbridge.app
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.util.Log
 
 /**
  * MainActivity が受け取った起動情報が、ColorOS のライブ通知（Seedling / 流体雲）や
@@ -12,6 +13,7 @@ import android.os.Build
  * 起動は転送しない。
  */
 object MediaTapRedirect {
+    private const val TAG = "LyricBridge"
     const val EXTRA_OPLUS_SEEDLING = "isFromOplusSeedling"
     const val EXTRA_MEDIA_ID = "mediaId"
     const val ACTION_MUSIC_PLAYER = "android.intent.action.MUSIC_PLAYER"
@@ -37,9 +39,10 @@ object MediaTapRedirect {
         if (signal.launchedFromHistory || signal.hasScreenExtra || signal.isFromLyricsNotification) {
             return false
         }
-        // ColorOS Seedling（流体雲）のメディアカード起動
-        if (signal.isFromOplusSeedling && signal.hasMediaSeedlingExtra) {
-            return true
+        // ColorOS Seedling（流体雲）経由の起動。mediaId 等が無い非メディア Seedling（おすすめアプリ等）は
+        // Rule 3（referrer 判定）へ流さず明示的に除外する
+        if (signal.isFromOplusSeedling) {
+            return signal.hasMediaSeedlingExtra
         }
         // Android 標準の音楽プレイヤー起動
         if (signal.action == ACTION_MUSIC_PLAYER || signal.hasMusicAppCategory) {
@@ -63,12 +66,14 @@ object MediaTapRedirect {
         if (!homeLauncherPackage.isNullOrBlank() && ref == homeLauncherPackage.trim()) return false
         return ref == "com.android.systemui"
             || ref == "com.coloros.systemui"
-            || ref == "com.oplus.systemui"
-            || ref.startsWith("com.oplus.systemui.")
-            || ref.startsWith("com.oplus.pantanal.")
-            || ref.startsWith("com.oplus.seedling")
-            || ref.startsWith("com.oplus.livealert")
+            || matchesPackagePrefix(ref, "com.oplus.systemui")
+            || matchesPackagePrefix(ref, "com.oplus.pantanal")
+            || matchesPackagePrefix(ref, "com.oplus.seedling")
+            || matchesPackagePrefix(ref, "com.oplus.livealert")
     }
+
+    private fun matchesPackagePrefix(ref: String, base: String): Boolean =
+        ref == base || ref.startsWith("$base.")
 
     @JvmStatic
     fun isTruthyFlag(value: Any?): Boolean =
@@ -161,8 +166,9 @@ object MediaTapRedirect {
                 isFromOplusSeedling = isTruthyFlag(bundle.get(EXTRA_OPLUS_SEEDLING))
                 hasMediaSeedlingExtra = hasMediaSeedlingKey(extraKeys)
             }
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
             // 外部・OEM の独自 Parcelable で展開に失敗してもアプリを落とさない
+            Log.w(TAG, "launch extras", t)
         }
 
         try {
@@ -173,7 +179,8 @@ object MediaTapRedirect {
                 intent.getParcelableExtra(Intent.EXTRA_REFERRER)
             }
             intentReferrerName = intent.getStringExtra(Intent.EXTRA_REFERRER_NAME)
-        } catch (_: Throwable) {
+        } catch (t: Throwable) {
+            Log.w(TAG, "launch referrer", t)
         }
 
         val referrerPackage = extractReferrerPackage(intentReferrerUri, intentReferrerName)

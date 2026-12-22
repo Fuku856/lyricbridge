@@ -18,6 +18,13 @@ val petitClientAppId: String =
 require(petitClientAppId.matches(Regex("[A-Za-z0-9_.-]*"))) {
     "petit.clientAppId / PETIT_CLIENT_APP_ID may only contain letters, digits, '_', '.' and '-'"
 }
+// 既定の debug ビルドは ColorOS ホワイトリスト維持のため com.netease.cloudmusic のまま。
+// リリース版と並べて入れたいときだけ -PdebugAppIdSuffix=.debug または local.properties に指定する。
+val debugAppIdSuffix: String =
+    (providers.gradleProperty("debugAppIdSuffix").orNull ?: localProps.getProperty("debug.appIdSuffix") ?: "").trim()
+require(debugAppIdSuffix.isEmpty() || debugAppIdSuffix.matches(Regex("\\.[A-Za-z0-9_.]+"))) {
+    "debugAppIdSuffix / debug.appIdSuffix must be empty or start with '.' and contain only letters, digits, '_', '.'"
+}
 
 android {
     namespace = "com.lyricbridge.app"
@@ -51,9 +58,11 @@ android {
 
     buildTypes {
         debug {
-            // リリース版と並べてインストールできるようにする。
-            // ColorOS の歌詞・ライブアラートのホワイトリストは com.netease.cloudmusic のみが対象
-            applicationIdSuffix = ".debug"
+            // 既定はリリース版と同じ com.netease.cloudmusic（ColorOS の歌詞ホワイトリスト用）。
+            // 共存テスト時のみ -PdebugAppIdSuffix=.debug または local.properties の debug.appIdSuffix=.debug を指定する。
+            if (debugAppIdSuffix.isNotEmpty()) {
+                applicationIdSuffix = debugAppIdSuffix
+            }
         }
         release {
             isMinifyEnabled = true
