@@ -50,6 +50,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            // リリース版と並べてインストールできるようにする。
+            // ColorOS の歌詞・ライブアラートのホワイトリストは com.netease.cloudmusic のみが対象
+            applicationIdSuffix = ".debug"
+        }
         release {
             isMinifyEnabled = true
             isShrinkResources = true
